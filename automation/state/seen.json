@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "repos": {
+    "axios/axios": {
+      "checkedAt": "2026-12-10T17:12:28.588Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "BurntSushi/ripgrep": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "accepted",
+      "reasons": []
+    },
+    "obsidianmd/obsidian-skills": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "chinese-poetry/chinese-poetry": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 GitHub Release"
+      ]
+    },
+    "prettier/prettier": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "nlohmann/json": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "sharkdp/fd": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "accepted",
+      "reasons": []
+    },
+    "chubin/cheat.sh": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 GitHub Release"
+      ]
+    },
+    "biomejs/biome": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "simdjson/simdjson": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "redisson/redisson": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "guzzle/guzzle": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "typicode/lowdb": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "mountain-loop/yaak": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "fastapi/sqlmodel": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "pinojs/pino": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "influxdata/telegraf": {
+      "checkedAt": "2026-12-10T17:12:28.590Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "sindresorhus/ky": {
+      "checkedAt": "2026-12-10T17:12:29.558Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    },
+    "ast-grep/ast-grep": {
+      "checkedAt": "2026-12-10T17:12:30.548Z",
+      "decision": "accepted",
+      "reasons": []
+    },
+    "scalar/scalar": {
+      "checkedAt": "2026-12-10T17:12:31.508Z",
+      "decision": "rejected",
+      "reasons": [
+        "沒有 Windows x64 可攜 asset"
+      ]
+    }
+  }
+}

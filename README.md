@@ -2,7 +2,7 @@
 
 MCP + Web 同构工具箱。**一份命令核心，同时驱动 MCP server 与 Web API**，两者永远一致。
 
-当前实现：`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）与 `mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。MQTTX 面板同样与 Agent 共用同一组命令。
+当前实现：`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）与 `fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。MQTTX 面板同样与 Agent 共用同一组命令。
 
 ## 为什么长这样
 
@@ -46,11 +46,23 @@ src/
 │   │   ├── types.ts    型别／字序／比例编解码（面板与工具共用同一份）
 │   │   ├── service.ts  连线状态、自动重连、读写、watch、扫站号、唯读锁
 │   │   └── commands.ts MCP 的 modbus_poll + Web 命令与只给 Web 的锁开关
-│   └── mqttx/
-│       ├── cli.ts      MQTTX CLI 定位与调用（stdin 隔离、结束码不可靠）
-│       ├── commands.ts 4 个 mqttx_* 工具（发布／单次订阅／版本／说明）
+│   ├── mqttx/
+│   │   ├── cli.ts      MQTTX CLI 定位与调用（stdin 隔离、结束码不可靠）
+│   │   ├── commands.ts 4 个 mqttx_* 工具（发布／单次订阅／版本／说明）
+│   │   └── index.ts    模块入口（可注入 runner 供测试）
+│   └── fd/
+│       ├── cli.ts      fd CLI 定位与调用（stdin 隔离、在指定 cwd 内搜索）
+│       ├── commands.ts fd_version / fd_search（唯讀、结果与耗时有上限）
 │       └── index.ts    模块入口（可注入 runner 供测试）
 └── index.ts            入口与 CLI 参数
+
+automation/
+├── policy.mts          候選准入規則：授權、分類、可攜 asset、安全排除
+├── github.mts          匿名 GitHub API（搜尋 + 最新 release，含速率退避）
+├── run.mts             discover / fetch / status
+├── manifest.json       已收錄工具的版本、sha256、executable
+├── state/              seen 與 release 快取
+└── reports/            每日候選報告（Markdown + JSON）
 ```
 
 ## 用法
@@ -118,6 +130,8 @@ MCP 客户端配置（Claude Desktop / Cursor 等）：
 | `mqttx_help` | 只读 | CLI `--help`，不连线 |
 | `mqttx_publish` | 写 | 向 broker 发布一则消息：QoS 0/1/2、MQTT 3.1.1/5.0/3.1，payload 上限 4096 字符 |
 | `mqttx_subscribe_once` | 只读 | 订阅一个主题，收到消息或超时后返回；超时是正常结束 |
+| `fd_version` | 只读 | 内附 fd CLI 版本，不扫描任何目录 |
+| `fd_search` | 只读 | 在指定目录列出符合 pattern 的档案／资料夹；不读内容，结果上限 200、逾时上限 20s |
 
 ### 为什么 start 不阻塞
 
@@ -146,7 +160,7 @@ MCP 客户端的 `tools/call` 超时不可控（Claude Desktop 常见 60s，Curs
 
 ```bash
 npm run typecheck   # tsc --noEmit（src + tests）
-npm test            # 71 个用例，8 个文件
+npm test            # 80 个用例，9 个文件
 ```
 
 | 文件 | 覆盖 |
@@ -158,6 +172,7 @@ npm test            # 71 个用例，8 个文件
 | `tests/modbus-commands.test.ts` | 连线、切块读取、写入验证、watch、扫站号、唯读锁定 |
 | `tests/modbus-types.test.ts` | 型别／字序／比例编解码与边界值 |
 | `tests/mqttx.test.ts` | CLI 包装：参数、超时语义、失败映射、密码不外泄；有 vendor 执行档时跑 `--version` 冒烟 |
+| `tests/fd.test.ts` | 注册、旗标映射、NUL 输出解析、截断、无效路径／副档名、逾时与失败映射 |
 | `tests/transport.test.ts` | 真实 HTTP 端点、404、DNS rebinding（需裸 http 才能伪造 Host）、真实 stdio 子进程 |
 
 ## Modbus 模块的几个决定
@@ -183,6 +198,33 @@ npm test            # 71 个用例，8 个文件
 - **只做安全子集**：不包 `bench`、`simulate`、`update`、`check`；发布主题禁 `#`／`+`，payload 上限 4096；密码只传给 CLI，不进入回传值。
 - **面板与 MCP 共用同一个包装**：`view-mqttx.js` 只负责画 broker、主题与等待时间；发布与订阅仍调用同一组 `mqttx_*` 命令。面板会记住 broker、主题与 QoS（localStorage），但**不存密码、不存讯息内容**。
 
+## FD 模块的几个决定
+
+- **只做名稱列舉，不讀內容**：`fd_search` 回傳路徑清單，不讀檔案內容，也不跟隨符號連結目錄。對 Agent 來說這是最低風險的檔案探索能力。
+- **二進位由 automation 取得**：`npm run automate:fetch -- sharkdp/fd` 下載官方 Windows x64 zip、解壓、記 sha256；`vendor/` 已 gitignore，換機器重跑一次即可。
+- **`--print0` 解析**：用 NUL 分隔結果，檔名含換行也不會切錯；pattern 前加 `--`，開頭是 `-` 的字串不會被當成旗標。
+- **雙重上限**：結果預設 50、最多 200；總輸出 256 KB；逾時預設 10s、最多 20s。達到上限回 `truncated: true`，不假裝完整。
+- **不包 `--exec` / `--list-details`**：前者會執行任意命令，後者會呼叫外部 `ls`。這兩個能力不屬於唯讀搜尋。
+- **面板只畫參數**：`view-fd.js` 把模式、類型、深度、上限可視化，送出仍呼叫 `fd_search`；表單存 localStorage，結果不存。
+
+## 自动收錄候選 CLI
+
+`automation/` 是「每天找一個熱門、開源、免登入的 CLI」的確定性管線：
+
+```bash
+npm run automate:discover                 # 匿名搜尋 GitHub，寫 automation/reports/<date>.md|json
+npm run automate:fetch -- sharkdp/fd      # 下載今日報告中的候選，釘版本並記 sha256
+npm run automate:status                   # 已收錄工具與最新報告
+```
+
+規則（`automation/policy.mts`）：
+
+- 授權白名單：MIT / Apache-2.0 / BSD / ISC / MPL-2.0 / Unlicense 等；GPL 系列只進報告。
+- 只收 Windows x64 **可攜** asset（zip / tar / 單一 exe）；installer、msi、deb、rpm 一律拒絕。
+- 排除互動式／TUI、需要登入或 API key、以及 benchmark、測試執行器、服務與雲端類工具。
+- 一天最多一個模塊；下載後只做 `--version` / `--help` 冒煙，不自動執行其他子命令。
+- 模塊生成、測試與分支提交是下一步的人工／Agent 工作；管線不直接改 `master`。
+
 ## 加一个模块
 
 1. 建 `src/modules/<name>/`：`scanner.ts`（或等价的核心逻辑，不碰传输）+ `commands.ts`。
@@ -195,6 +237,6 @@ npm test            # 71 个用例，8 个文件
 
 ## 未做的部分
 
-- **Web 前端**：`/api/commands` 与三个面板（`web/assets/view-netscan.js`、`view-modbus.js`、`view-mqttx.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
+- **Web 前端**：`/api/commands` 与四个面板（`web/assets/view-netscan.js`、`view-modbus.js`、`view-mqttx.js`、`view-fd.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
 - **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。

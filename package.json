@@ -9,7 +9,10 @@
     "typecheck": "tsc -p tsconfig.test.json",
     "start": "node dist/index.js",
     "start:http": "node dist/index.js --http",
-    "dev": "tsx src/index.ts"
+    "dev": "tsx src/index.ts",
+    "automate:discover": "tsx automation/run.mts discover",
+    "automate:fetch": "tsx automation/run.mts fetch",
+    "automate:status": "tsx automation/run.mts status"
   },
   "private": true,
   "type": "module",

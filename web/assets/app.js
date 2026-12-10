@@ -9,6 +9,7 @@
  */
 import { fetchCatalog, ApiError } from './api.js';
 import { h, clear, toast } from './dom.js';
+import { createFdView } from './view-fd.js';
 import { createModbusView } from './view-modbus.js';
 import { createMqttxView } from './view-mqttx.js';
 import { createNetscanView } from './view-netscan.js';
@@ -22,6 +23,14 @@ const MODULES = [
     title: '網路掃描',
     desc: '從本機探測 IPv4 網段：TCP 連通性探測 + ARP 快取補充，找出存活主機與開放連接埠。',
     create: createNetscanView,
+  },
+  {
+    id: 'fd',
+    prefix: 'fd_',
+    icon: 'FD',
+    title: '檔案搜尋',
+    desc: '包裝 fd CLI：以 regex 或 glob 在指定目錄列出檔案與資料夾。唯讀、不讀內容，結果與耗時都有上限。',
+    create: createFdView,
   },
   {
     id: 'modbus',

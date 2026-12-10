@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "tools": [
+    {
+      "name": "fd",
+      "repo": "sharkdp/fd",
+      "version": "v10.5.2",
+      "asset": "fd-v10.5.2-x86_64-pc-windows-msvc.zip",
+      "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-pc-windows-msvc.zip",
+      "sha256": "7edac75ef96b7e9a01ebb251a21ee86ea365a09adcfb865f1ec3346a906153b6",
+      "size": 1564536,
+      "executable": "vendor/fd/v10.5.2/fd-v10.5.2-x86_64-pc-windows-msvc/fd.exe",
+      "license": "Apache-2.0",
+      "fetchedAt": "2026-12-10T17:12:50.126Z"
+    }
+  ]
+}

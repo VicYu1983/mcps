@@ -1,8 +1,9 @@
 node_modules/
 dist/
-vendor/mqttx/
+vendor/
 *.log
 .env
 .env.local
 .DS_Store
 Thumbs.db
+automation/state/release-cache.json
