@@ -160,7 +160,7 @@ export function createMqttxView({ setStatus }) {
       field('QoS', qosSelect, '0 最多一次、1 至少一次、2 恰好一次'),
       h(
         'div',
-        { class: 'field span-2' },
+        { class: 'field span-all' },
         h('label', { for: 'mq-message' }, '訊息'),
         messageInput,
         h('span', { class: 'field-hint' }, `最多 ${MAX_MESSAGE} 字符；會直接送給 broker，請先確認主題與內容。`),

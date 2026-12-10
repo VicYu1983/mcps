@@ -18,7 +18,7 @@ const MODULES = [
   {
     id: 'netscan',
     prefix: 'netscan_',
-    icon: '📡',
+    icon: 'NET',
     title: '網路掃描',
     desc: '從本機探測 IPv4 網段：TCP 連通性探測 + ARP 快取補充，找出存活主機與開放連接埠。',
     create: createNetscanView,
@@ -26,7 +26,7 @@ const MODULES = [
   {
     id: 'modbus',
     prefix: 'modbus_',
-    icon: '🔌',
+    icon: 'BUS',
     title: 'Modbus 讀寫',
     desc: 'Modbus TCP 讀寫台：五種資料型別、四種字序、工程比例、位元切換、輪詢與唯讀鎖定。',
     create: createModbusView,
@@ -34,7 +34,7 @@ const MODULES = [
   {
     id: 'mqttx',
     prefix: 'mqttx_',
-    icon: '📨',
+    icon: 'MQ',
     title: 'MQTT 發布／訂閱',
     desc: '包裝官方 MQTTX CLI：發布訊息、單次訂閱、版本與說明；不提供壓測、模擬或自我更新。',
     create: createMqttxView,
@@ -46,6 +46,7 @@ const THEME_KEY = 'mcps.theme';
 const els = {
   nav: document.getElementById('nav'),
   content: document.getElementById('content'),
+  pageEyebrow: document.getElementById('page-eyebrow'),
   pageTitle: document.getElementById('page-title'),
   pageDesc: document.getElementById('page-desc'),
   topbarSide: document.getElementById('topbar-side'),
@@ -75,7 +76,11 @@ function applyTheme(theme) {
     /* ignore */
   }
   const button = document.getElementById('theme-toggle');
-  if (button) button.textContent = theme === 'light' ? '🌙' : '☀️';
+  if (button) {
+    button.textContent = theme === 'light' ? 'NIGHT' : 'DAY';
+    button.setAttribute('aria-label', theme === 'light' ? '切換為深色主題' : '切換為淺色主題');
+  }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f3efe4' : '#080c10');
 }
 
 function initTheme() {
@@ -99,11 +104,12 @@ function renderNav() {
         class: 'nav-item',
         type: 'button',
         'data-module': module.id,
+        'aria-label': module.title,
         ...(activeId === module.id ? { 'aria-current': 'page' } : {}),
       },
       h('span', { class: 'nav-icon' }, module.icon),
       h('span', { class: 'nav-label' }, module.title),
-      h('span', { class: 'nav-badge' }, String(tools.length)),
+      h('span', { class: 'nav-badge' }, String(tools.length).padStart(2, '0')),
     );
     item.addEventListener('click', () => {
       location.hash = `#/${module.id}`;
@@ -112,7 +118,7 @@ function renderNav() {
   }
 
   const total = catalog.length;
-  els.brandSub.textContent = `${total} 個命令`;
+  els.brandSub.textContent = `${String(total).padStart(2, '0')} COMMANDS`;
 }
 
 function currentRoute() {
@@ -131,16 +137,18 @@ function mount(module) {
     class: 'btn btn-sm btn-ghost',
     type: 'button',
     id: 'theme-toggle',
-    title: '切換明暗',
+    title: '切換明暗主題',
     onclick: () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'),
   });
   els.topbarSide.append(themeButton);
-  themeButton.textContent = document.documentElement.dataset.theme === 'light' ? '🌙' : '☀️';
+  themeButton.textContent = document.documentElement.dataset.theme === 'light' ? 'NIGHT' : 'DAY';
 
   const tools = catalog.filter((command) => command.name.startsWith(module.prefix));
   if (tools.length === 0) {
+    els.pageEyebrow.textContent = 'SYSTEM / MISSING';
     els.pageTitle.textContent = '模組未載入';
     els.pageDesc.textContent = '伺服器上找不到這個模組的命令。';
+    document.title = 'MCP Toolbox · 模組未載入';
     clear(els.content);
     els.content.append(
       h(
@@ -154,8 +162,10 @@ function mount(module) {
     return;
   }
 
+  els.pageEyebrow.textContent = `${module.id.toUpperCase()} / MODULE`;
   els.pageTitle.textContent = module.title;
   els.pageDesc.textContent = module.desc;
+  document.title = `MCP Toolbox · ${module.title}`;
 
   activeView = module.create({ setStatus, catalog: tools });
   activeId = module.id;
@@ -171,6 +181,7 @@ function route() {
 
 async function boot() {
   initTheme();
+  els.pageEyebrow.textContent = 'SYSTEM / BOOT';
   setStatus('busy', '讀取命令清單…');
   try {
     catalog = await fetchCatalog();
@@ -180,6 +191,8 @@ async function boot() {
     route();
   } catch (error) {
     setStatus('error', '無法讀取命令清單');
+    els.pageEyebrow.textContent = 'SYSTEM / OFFLINE';
+    document.title = 'MCP Toolbox · 離線';
     clear(els.content);
     const message = error instanceof ApiError ? error.message : String(error?.message ?? error);
     els.content.append(
