@@ -46,18 +46,25 @@ async function call(context: Harness, name: string, input: unknown) {
   return callCommand(context.registry, name, input)
 }
 
-test('注册: modbus 五个工具进 MCP，第六个（唯读锁）只留在 Web', () => {
+test('注册: MCP 只暴露 modbus_poll，面板命令（含唯读锁）留在 Web', () => {
   const context = harness()
   try {
     const mcp = context.registry.listFor('mcp').map((command) => command.name)
     const web = context.registry.listFor('web').map((command) => command.name)
-    for (const name of ['modbus_connection', 'modbus_read', 'modbus_write', 'modbus_watch', 'modbus_scan_units']) {
-      assert.ok(mcp.includes(name), `${name} 应该挂在 MCP 上`)
-      assert.ok(web.includes(name), `${name} 也应该给 Web 用`)
+    assert.ok(mcp.includes('modbus_poll'), 'Agent 只看到单一 action-dispatch 工具')
+    for (const name of [
+      'modbus_connection',
+      'modbus_read',
+      'modbus_write',
+      'modbus_watch',
+      'modbus_scan_units',
+      'modbus_set_guard',
+    ]) {
+      assert.ok(!mcp.includes(name), `${name} 不该进 Agent 的工具清单`)
+      assert.ok(web.includes(name), `${name} 应该留给 Web 面板`)
     }
-    assert.ok(!mcp.includes('modbus_set_guard'), 'Agent 不该拿到唯读锁开关')
-    assert.ok(web.includes('modbus_set_guard'), '唯读锁开关必须留在 Web')
-    assert.equal(context.registry.list().length, 4 + 6)
+    assert.ok(!web.includes('modbus_poll'), 'modbus_poll 是 MCP 专用包装')
+    assert.equal(context.registry.list().length, 4 + 7 + 4)
   } finally {
     context.close()
   }

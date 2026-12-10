@@ -2,7 +2,7 @@
 
 MCP + Web 同构工具箱。**一份命令核心，同时驱动 MCP server 与 Web API**，两者永远一致。
 
-当前实现：`netscan`（IPv4 网段扫描，4 个工具）与 `modbus`（Modbus TCP 读写台），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。
+当前实现：`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）与 `mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。MQTTX 面板同样与 Agent 共用同一组命令。
 
 ## 为什么长这样
 
@@ -41,11 +41,15 @@ src/
 │   ├── netscan/
 │   │   ├── scanner.ts  扫描核心（纯逻辑，可注入 probe/arp，零框架依赖）
 │   │   └── commands.ts 4 个 netscan_* 工具定义
-│   └── modbus/
-│       ├── client.ts   Modbus TCP 协议核心（FC01–FC16 子集，零依赖）
-│       ├── types.ts    型别／字序／比例编解码（面板与工具共用同一份）
-│       ├── service.ts  连线状态、自动重连、读写、watch、扫站号、唯读锁
-│       └── commands.ts MCP 的 modbus_poll + Web 命令与只给 Web 的锁开关
+│   ├── modbus/
+│   │   ├── client.ts   Modbus TCP 协议核心（FC01–FC16 子集，零依赖）
+│   │   ├── types.ts    型别／字序／比例编解码（面板与工具共用同一份）
+│   │   ├── service.ts  连线状态、自动重连、读写、watch、扫站号、唯读锁
+│   │   └── commands.ts MCP 的 modbus_poll + Web 命令与只给 Web 的锁开关
+│   └── mqttx/
+│       ├── cli.ts      MQTTX CLI 定位与调用（stdin 隔离、结束码不可靠）
+│       ├── commands.ts 4 个 mqttx_* 工具（发布／单次订阅／版本／说明）
+│       └── index.ts    模块入口（可注入 runner 供测试）
 └── index.ts            入口与 CLI 参数
 ```
 
@@ -110,6 +114,10 @@ MCP 客户端配置（Claude Desktop / Cursor 等）：
 | `netscan_stop_scan` | 控制 | 中止并返回部分结果，幂等 |
 | `modbus_poll` | action dispatch | 与 DSH 插件一致：`status`／`connect`／`disconnect`／`read`／`write`／`write-bit`／`watch`／`dump`／`scan-units`／`guard` |
 | `modbus_set_guard` | 控制 | **只给 Web**：唯读锁定开关，Agent 的工具清单里没有这个名字 |
+| `mqttx_version` | 只读 | MQTTX CLI 版本，不连线 |
+| `mqttx_help` | 只读 | CLI `--help`，不连线 |
+| `mqttx_publish` | 写 | 向 broker 发布一则消息：QoS 0/1/2、MQTT 3.1.1/5.0/3.1，payload 上限 4096 字符 |
+| `mqttx_subscribe_once` | 只读 | 订阅一个主题，收到消息或超时后返回；超时是正常结束 |
 
 ### 为什么 start 不阻塞
 
@@ -138,7 +146,7 @@ MCP 客户端的 `tools/call` 超时不可控（Claude Desktop 常见 60s，Curs
 
 ```bash
 npm run typecheck   # tsc --noEmit（src + tests）
-npm test            # 35 个用例，4 个文件
+npm test            # 71 个用例，8 个文件
 ```
 
 | 文件 | 覆盖 |
@@ -146,6 +154,10 @@ npm test            # 35 个用例，4 个文件
 | `tests/scanner.test.ts` | 地址/端口/ARP 解析、真实 TCP 探测、ARP 补漏、中止 |
 | `tests/core.test.ts` | 注册表、错误模型、JobManager（成功/失败/取消/超时/回收） |
 | `tests/mcp.test.ts` | InMemoryTransport 走真实 JSON-RPC：tools/list、schema、isError、轮询流程、并发限制 |
+| `tests/modbus-client.test.ts` | FC01–FC16 帧、例外码、超时、并发配线 |
+| `tests/modbus-commands.test.ts` | 连线、切块读取、写入验证、watch、扫站号、唯读锁定 |
+| `tests/modbus-types.test.ts` | 型别／字序／比例编解码与边界值 |
+| `tests/mqttx.test.ts` | CLI 包装：参数、超时语义、失败映射、密码不外泄；有 vendor 执行档时跑 `--version` 冒烟 |
 | `tests/transport.test.ts` | 真实 HTTP 端点、404、DNS rebinding（需裸 http 才能伪造 Host）、真实 stdio 子进程 |
 
 ## Modbus 模块的几个决定
@@ -160,6 +172,17 @@ npm test            # 35 个用例，4 个文件
 - **唯读锁定只给面板**：`modbus_set_guard` 声明 `expose: { mcp: false }`，所以 MCP 的工具清单里没有它。Agent 能自己解锁的话，这个锁就形同虚设。
 - **输入暂存器／离散输入一律拒写**：DSH 版把 `kind: "input"` 的写回落到 holding 位址，容易误导；这里直接报 `invalid-parameter`。
 
+## MQTTX 模块的几个决定
+
+- **包 CLI，不重写协议**：MQTT 5 的属性和交握细节很多，直接包官方 MQTTX CLI 最省事，也与原来的预览版一致。核心只负责「找到执行档、跑、判读结果」。
+- **执行档不进 git**：默认找 `vendor/mqttx/mqttx-cli-win-x64.exe`（macOS/Linux 对应文件名），该目录已 gitignore；换机器时从官方 release 放入，或用环境变量 `MQTTX_CLI_PATH` 指定位置。
+- **子进程 stdin 一律 `ignore`**：继承 stdin 会让 CLI 读走 MCP 的 JSON-RPC 流，server 会无声结束——这是预览版实际踩过的 bug。
+- **结束码不可靠**：MQTTX 连线失败时 exit code 仍可能是 0，所以 stderr 出现 `✖ Error` 或 `Error:` 一律视为失败。
+- **`sub` 超时是正常结束**：回传等待窗口内收到的消息，用 `received`／`timedOut` 区分「没收到」与「连不上」；超时且 stderr 有错误标记时才报错。
+- **预设 MQTT 3.1.1**：弱电现场多数网关／感测器兼容性最好；需要时用 `mqttVersion: "5.0"` 覆盖。
+- **只做安全子集**：不包 `bench`、`simulate`、`update`、`check`；发布主题禁 `#`／`+`，payload 上限 4096；密码只传给 CLI，不进入回传值。
+- **面板与 MCP 共用同一个包装**：`view-mqttx.js` 只负责画 broker、主题与等待时间；发布与订阅仍调用同一组 `mqttx_*` 命令。面板会记住 broker、主题与 QoS（localStorage），但**不存密码、不存讯息内容**。
+
 ## 加一个模块
 
 1. 建 `src/modules/<name>/`：`scanner.ts`（或等价的核心逻辑，不碰传输）+ `commands.ts`。
@@ -172,6 +195,6 @@ npm test            # 35 个用例，4 个文件
 
 ## 未做的部分
 
-- **Web 前端**：`/api/commands` 与两个面板（`web/assets/view-netscan.js`、`view-modbus.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
+- **Web 前端**：`/api/commands` 与三个面板（`web/assets/view-netscan.js`、`view-modbus.js`、`view-mqttx.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
-- **其他模块**：modbus / serial-485 / 案场检查器等可按同一模式迁移。
+- **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。

@@ -63,6 +63,15 @@ test('errors: 任意抛出物都能归一，且不泄露堆栈', () => {
   assert.equal(toToolboxError('plain string').code, 'internal')
   const withHint = new ToolboxError('invalid-parameter', 'bad port', { hint: 'use 1-65535' })
   assert.equal(withHint.toClientMessage(), 'bad port. use 1-65535')
+
+  const parsed = z.object({ qos: z.union([z.literal(0), z.literal(1), z.literal(2)]) }).safeParse({ qos: Number.NaN })
+  assert.equal(parsed.success, false)
+  const mapped = toToolboxError(parsed.success ? undefined : parsed.error)
+  assert.equal(mapped.code, 'invalid-parameter')
+  assert.equal(mapped.field, 'qos')
+  assert.match(mapped.toClientMessage(), /^qos: /)
+  assert.ok(!mapped.toClientMessage().includes('invalid_union'), 'Zod 的原始 issue JSON 不应该直接给调用方')
+
   assert.equal(httpStatusFor('invalid-parameter'), 400)
   assert.equal(httpStatusFor('scan-running'), 409)
   assert.equal(httpStatusFor('unknown-code'), 500)

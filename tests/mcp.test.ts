@@ -84,13 +84,17 @@ test('tools/list: 清单完全来自命令表，命名带模块前缀', async ()
       h.registry.listFor('mcp').map((command) => command.name),
     )
     for (const tool of tools) {
-      assert.match(tool.name, /^(netscan|modbus)_/, `${tool.name} 必须带模组前缀`)
+      assert.match(tool.name, /^(netscan|modbus|mqttx)_/, `${tool.name} 必须带模组前缀`)
       assert.ok(tool.description && tool.description.length > 20, `${tool.name} needs a real description`)
       assert.equal(tool.inputSchema.type, 'object')
-      // canonical JSON Schema：required 是顶层数组，且不能出现 type 数组
+      // canonical JSON Schema：required 是顶层数组。type 数组在 2020-12 合法
+      // （modbus_poll 的 value/values 就是 number|boolean），但元素必须是类型名。
       if (tool.inputSchema.required !== undefined) assert.ok(Array.isArray(tool.inputSchema.required))
       for (const property of Object.values(tool.inputSchema.properties ?? {})) {
-        assert.ok(!Array.isArray((property as { type?: unknown }).type), 'type arrays are not allowed')
+        const type = (property as { type?: unknown }).type
+        if (Array.isArray(type)) {
+          assert.ok(type.every((entry) => typeof entry === 'string'), 'type arrays may only contain type names')
+        }
       }
     }
   } finally {

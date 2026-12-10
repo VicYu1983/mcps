@@ -8,6 +8,7 @@ import type { AnyCommand } from '../core/command.js'
 import type { CommandRegistry } from '../core/registry.js'
 import type { JobManager } from '../runtime/jobs.js'
 import { createModbusModule, type ModbusModuleOptions } from './modbus/index.js'
+import { createMqttxModule, type MqttxModuleOptions } from './mqttx/index.js'
 import { createNetscanModule, type NetscanModuleOptions } from './netscan/index.js'
 
 export interface ModuleDeps {
@@ -17,12 +18,14 @@ export interface ModuleDeps {
 export interface ModuleOverrides {
   netscan?: Omit<NetscanModuleOptions, 'jobs'>
   modbus?: ModbusModuleOptions
+  mqttx?: MqttxModuleOptions
 }
 
 export interface LoadedModules {
   /** 供上层（例如 stop-all 或状态查询）拿到模块实例。 */
   netscan: ReturnType<typeof createNetscanModule>
   modbus: ReturnType<typeof createModbusModule>
+  mqttx: ReturnType<typeof createMqttxModule>
 }
 
 export function loadModules(
@@ -32,7 +35,9 @@ export function loadModules(
 ): LoadedModules {
   const netscan = createNetscanModule({ jobs: deps.jobs, ...overrides.netscan })
   const modbus = createModbusModule({ ...overrides.modbus })
+  const mqttx = createMqttxModule({ ...overrides.mqttx })
   registry.register(...(netscan.commands as AnyCommand[]))
   registry.register(...(modbus.commands as AnyCommand[]))
-  return { netscan, modbus }
+  registry.register(...(mqttx.commands as AnyCommand[]))
+  return { netscan, modbus, mqttx }
 }

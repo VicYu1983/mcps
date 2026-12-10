@@ -10,6 +10,7 @@
 import { fetchCatalog, ApiError } from './api.js';
 import { h, clear, toast } from './dom.js';
 import { createModbusView } from './view-modbus.js';
+import { createMqttxView } from './view-mqttx.js';
 import { createNetscanView } from './view-netscan.js';
 
 /** 面板註冊表：command 前綴 → 模組。 */
@@ -29,6 +30,14 @@ const MODULES = [
     title: 'Modbus 讀寫',
     desc: 'Modbus TCP 讀寫台：五種資料型別、四種字序、工程比例、位元切換、輪詢與唯讀鎖定。',
     create: createModbusView,
+  },
+  {
+    id: 'mqttx',
+    prefix: 'mqttx_',
+    icon: '📨',
+    title: 'MQTT 發布／訂閱',
+    desc: '包裝官方 MQTTX CLI：發布訊息、單次訂閱、版本與說明；不提供壓測、模擬或自我更新。',
+    create: createMqttxView,
   },
 ];
 

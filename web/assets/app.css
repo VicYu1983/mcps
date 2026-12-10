@@ -460,6 +460,12 @@ select {
   border-color: var(--red);
 }
 
+textarea.input {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
 .grid-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -654,6 +660,22 @@ select {
 }
 
 /* ---------------------------------------------------------------- 结果表 */
+
+.message-block {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.message-block:last-child {
+  margin-bottom: 0;
+}
 
 .table-wrap {
   overflow-x: auto;
