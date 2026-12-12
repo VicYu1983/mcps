@@ -2,7 +2,7 @@
 
 MCP + Web 同构工具箱。**一份命令核心，同时驱动 MCP server 与 Web API**，两者永远一致。
 
-当前实现：`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）与 `fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。MQTTX 面板同样与 Agent 共用同一组命令。
+当前实现：`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）与 `mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询，8 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。
 
 ## 为什么长这样
 
@@ -50,10 +50,19 @@ src/
 │   │   ├── cli.ts      MQTTX CLI 定位与调用（stdin 隔离、结束码不可靠）
 │   │   ├── commands.ts 4 个 mqttx_* 工具（发布／单次订阅／版本／说明）
 │   │   └── index.ts    模块入口（可注入 runner 供测试）
-│   └── fd/
-│       ├── cli.ts      fd CLI 定位与调用（stdin 隔离、在指定 cwd 内搜索）
-│       ├── commands.ts fd_version / fd_search（唯讀、结果与耗时有上限）
-│       └── index.ts    模块入口（可注入 runner 供测试）
+│   ├── fd/
+│   │   ├── cli.ts      fd CLI 定位与调用（stdin 隔离、在指定 cwd 内搜索）
+│   │   ├── commands.ts fd_version / fd_search（唯讀、结果与耗时有上限）
+│   │   └── index.ts    模块入口（可注入 runner 供测试）
+│   ├── mbpoll/
+│   │   ├── cli.ts      mbpoll CLI 定位与调用（stdin 隔离、可带 libmodbus 路径）
+│   │   ├── commands.ts 4 个 mbpoll_* 工具（TCP／RTU 唯讀、版本、说明）
+│   │   └── index.ts    模块入口（可注入 runner 供测试）
+│   └── mediamtx/
+│       ├── cli.ts      MediaMTX CLI 定位与调用（版本／help／验证配置）
+│       ├── api.ts      Control API v3 client（严格位址检验、唯讀 GET、帐密遮蔽）
+│       ├── commands.ts 8 个 mediamtx_* 工具（CLI + API）
+│       └── index.ts    模块入口（可注入 runner／fetcher 供测试）
 └── index.ts            入口与 CLI 参数
 
 automation/
@@ -132,6 +141,18 @@ MCP 客户端配置（Claude Desktop / Cursor 等）：
 | `mqttx_subscribe_once` | 只读 | 订阅一个主题，收到消息或超时后返回；超时是正常结束 |
 | `fd_version` | 只读 | 内附 fd CLI 版本，不扫描任何目录 |
 | `fd_search` | 只读 | 在指定目录列出符合 pattern 的档案／资料夹；不读内容，结果上限 200、逾时上限 20s |
+| `mbpoll_version` | 只读 | mbpoll CLI 版本，不连设备 |
+| `mbpoll_help` | 只读 | CLI `-h`，不连设备 |
+| `mbpoll_read_tcp` | 只读 | Modbus TCP 单次读取 FC1–FC4：slave、起始位址、数量、型别、逾时 |
+| `mbpoll_read_rtu` | 只读 | 序列埠单次读取：baudrate／parity／databits／stopbits 可调；Windows 接受 COM3 |
+| `mediamtx_version` | 只读 | MediaMTX CLI 版本，不启动 server |
+| `mediamtx_help` | 只读 | CLI `--help`，不启动 server |
+| `mediamtx_validate_config` | 只读 | `--validate-conf=<path>` 验证 .yml/.yaml；无效时回 `valid: false`，不抛错 |
+| `mediamtx_list_paths` | 只读 | GET `/v3/paths/list`：名称、ready、来源、读者数、已接收位元组 |
+| `mediamtx_get_path` | 只读 | GET `/v3/paths/get/<name>`：单一路径的即时状态 |
+| `mediamtx_list_recordings` | 只读 | GET `/v3/recordings/list`：每条路径的录影分段 |
+| `mediamtx_get_global_config` | 只读 | GET `/v3/config/global/get`：当前生效的全域设定 |
+| `mediamtx_list_path_configs` | 只读 | GET `/v3/config/paths/list`：设定档里的路径定义 |
 
 ### 为什么 start 不阻塞
 
@@ -160,7 +181,7 @@ MCP 客户端的 `tools/call` 超时不可控（Claude Desktop 常见 60s，Curs
 
 ```bash
 npm run typecheck   # tsc --noEmit（src + tests）
-npm test            # 80 个用例，9 个文件
+npm test            # 98 个用例，11 个文件
 ```
 
 | 文件 | 覆盖 |
@@ -173,6 +194,8 @@ npm test            # 80 个用例，9 个文件
 | `tests/modbus-types.test.ts` | 型别／字序／比例编解码与边界值 |
 | `tests/mqttx.test.ts` | CLI 包装：参数、超时语义、失败映射、密码不外泄；有 vendor 执行档时跑 `--version` 冒烟 |
 | `tests/fd.test.ts` | 注册、旗标映射、NUL 输出解析、截断、无效路径／副档名、逾时与失败映射 |
+| `tests/mbpoll.test.ts` | 注册、TCP／RTU 旗标、输出解析、host／装置／数量验证、失败映射 |
+| `tests/mediamtx.test.ts` | 注册、CLI 参数、设定档验证、API URL 与错误映射、帐密遮蔽、真实本机 HTTP 假 API |
 | `tests/transport.test.ts` | 真实 HTTP 端点、404、DNS rebinding（需裸 http 才能伪造 Host）、真实 stdio 子进程 |
 
 ## Modbus 模块的几个决定
@@ -207,6 +230,26 @@ npm test            # 80 个用例，9 个文件
 - **不包 `--exec` / `--list-details`**：前者會執行任意命令，後者會呼叫外部 `ls`。這兩個能力不屬於唯讀搜尋。
 - **面板只畫參數**：`view-fd.js` 把模式、類型、深度、上限可視化，送出仍呼叫 `fd_search`；表單存 localStorage，結果不存。
 
+## mbpoll 模組的幾個決定
+
+- **只讀，永不帶寫入值**：四個工具固定加 `-1`（poll once），命令列不接受 writevalues；要寫入請用 Modbus 讀寫台（`modbus_poll`），那條路徑有讀回驗證與唯讀鎖。
+- **與 Modbus 面板刻意重疊**：mbpoll 的價值是「跟設備手冊／現場工具說同一種語言」；Modbus 面板則是長連線、切塊、watch 的整合介面。兩者共用同一份現場，但用途不同。
+- **`-t 4:float` 這種組合直接映射**：`dataType` 十二種（FC1–FC4 × int16／hex／int32／float 組合），後端組出 `-t <code>[:suffix]`；面板只提供有意義的組合。
+- **驗證在跑 CLI 之前**：host 不准帶 scheme／斜線／空白；RTU 裝置只接受 `COM1–999` 或 `/dev/...`；`count` 上限 125、`timeoutSec` 上限 10，外層再多加 5 秒。
+- **執行檔與 libmodbus**：預設找 `vendor/mbpoll` 下的執行檔，也可用 `MBPOLL_BIN` 指定；Windows 版需要 libmodbus DLL 時，用 `MBPOLL_LIB_DIR` 指向它的資料夾（會併進 `LD_LIBRARY_PATH`）。
+- **常見失敗有對應代碼**：`Connection refused` → `connect-failed`；外層逾時 → `timeout`；Linux 序列埠權限不足 → hint 提示加入 `dialout` 群組。
+- **面板分 TCP／RTU 兩張表單**：各自記住 host／device 與序列參數；讀取值以 raw register 呈現，工程單位換算仍以設備手冊為準。
+
+## MediaMTX 模組的幾個決定
+
+- **CLI 自我檢查與 API 查詢分開**：版本、`--help`、設定檔驗證只讀本機檔案與執行檔，不需要 server 在跑；只有 `list_*`／`get_*` 需要 Control API。
+- **設定檔驗證不丟錯**：檔案格式不對或不存在，會在跑 CLI 前以 `invalid-parameter`／`not-found` 擋下；CLI 判斷內容無效時則回 `valid: false` 與原始輸出，讓呼叫端自己決定怎麼處理。
+- **只用 HTTP GET**：v3 端點全部唯讀；不提供新增／修改／刪除路徑，也不碰 PTZ。`apiAddress` 只接受 `host:port`（可帶 `[::1]`），帶 scheme、路徑或空白一律拒絕，避免 SSRF 式的寫法。
+- **帳密一定遮蔽**：來源 URL 可能夾帶攝影機帳密，API 回傳在離開模組前會把 userinfo 換成 `***:***`；全域設定與路徑設定比照辦理。需要真實值時請直接讀本機 `mediamtx.yml`。
+- **預設 `127.0.0.1:9997`**：MediaMTX 的 Control API 預設關閉，需在設定檔開 `api: true`；連不上時的錯誤訊息會提示這一條。
+- **執行檔解析**：`MEDIAMTX_BIN` → `vendor/mediamtx` 深層搜尋 → PATH；只跑 `--version`／`--help`／`--validate-conf`，不啟動 server、不執行升級檢查。
+- **面板一次畫三塊**：CLI 自檢、設定檔驗證、唯讀查詢；查詢結果依端點渲染成表格（paths／recordings／path configs）或 JSON（單一路徑／全域設定）。
+
 ## 自动收錄候選 CLI
 
 `automation/` 是「每天找一個熱門、開源、免登入的 CLI」的確定性管線：
@@ -237,6 +280,6 @@ npm run automate:status                   # 已收錄工具與最新報告
 
 ## 未做的部分
 
-- **Web 前端**：`/api/commands` 与四个面板（`web/assets/view-netscan.js`、`view-modbus.js`、`view-mqttx.js`、`view-fd.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
+- **Web 前端**：`/api/commands` 与六个面板（`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
 - **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。

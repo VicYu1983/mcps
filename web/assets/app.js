@@ -10,6 +10,8 @@
 import { fetchCatalog, ApiError } from './api.js';
 import { h, clear, toast } from './dom.js';
 import { createFdView } from './view-fd.js';
+import { createMbpollView } from './view-mbpoll.js';
+import { createMediamtxView } from './view-mediamtx.js';
 import { createModbusView } from './view-modbus.js';
 import { createMqttxView } from './view-mqttx.js';
 import { createNetscanView } from './view-netscan.js';
@@ -41,12 +43,28 @@ const MODULES = [
     create: createModbusView,
   },
   {
+    id: 'mbpoll',
+    prefix: 'mbpoll_',
+    icon: 'MBP',
+    title: 'mbpoll 讀取',
+    desc: '包裝 mbpoll CLI：以 Modbus TCP／RTU 單次讀取 FC1–FC4；只讀不寫，不送任何控制命令。',
+    create: createMbpollView,
+  },
+  {
     id: 'mqttx',
     prefix: 'mqttx_',
     icon: 'MQ',
     title: 'MQTT 發布／訂閱',
     desc: '包裝官方 MQTTX CLI：發布訊息、單次訂閱、版本與說明；不提供壓測、模擬或自我更新。',
     create: createMqttxView,
+  },
+  {
+    id: 'mediamtx',
+    prefix: 'mediamtx_',
+    icon: 'MTX',
+    title: 'MediaMTX 監看',
+    desc: '包裝 MediaMTX CLI 與 Control API：驗證設定檔、唯讀查詢路徑／錄影／設定；不新增、修改或刪除任何東西。',
+    create: createMediamtxView,
   },
 ];
 

@@ -84,7 +84,7 @@ test('tools/list: 清单完全来自命令表，命名带模块前缀', async ()
       h.registry.listFor('mcp').map((command) => command.name),
     )
     for (const tool of tools) {
-      assert.match(tool.name, /^(netscan|modbus|mqttx|fd)_/, `${tool.name} 必须带模组前缀`)
+      assert.match(tool.name, /^(netscan|modbus|mqttx|fd|mbpoll|mediamtx)_/, `${tool.name} 必须带模组前缀`)
       assert.ok(tool.description && tool.description.length > 20, `${tool.name} needs a real description`)
       assert.equal(tool.inputSchema.type, 'object')
       // canonical JSON Schema：required 是顶层数组。type 数组在 2020-12 合法
