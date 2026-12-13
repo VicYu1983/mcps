@@ -10,3 +10,8 @@ automation/state/release-cache.json
 data/address-book.local.json
 data/address-book.local.json.bak
 data/*.json.*.tmp
+data/mediamtx/
+auto.crt
+auto.key
+recordings/
+.screens/

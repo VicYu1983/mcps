@@ -64,7 +64,7 @@ test('注册: MCP 只暴露 modbus_poll，面板命令（含唯读锁）留在 W
       assert.ok(web.includes(name), `${name} 应该留给 Web 面板`)
     }
     assert.ok(!web.includes('modbus_poll'), 'modbus_poll 是 MCP 专用包装')
-    assert.equal(context.registry.list().length, 4 + 7 + 4 + 2 + 8 + 4 + 8 + 5)
+    assert.equal(context.registry.list().length, 4 + 7 + 4 + 2 + 8 + 4 + 8 + 5 + 1 + 2)
   } finally {
     context.close()
   }

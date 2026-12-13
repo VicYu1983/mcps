@@ -625,16 +625,21 @@ export const GUIDES = {
     icon: 'MTX',
     prefix: 'mediamtx_',
     title: 'MediaMTX 監看',
-    tagline: '唯讀查詢 MediaMTX 的串流、錄影與設定',
+    tagline: '唯讀查詢，外加面板限定的設定產生器與停止／恢復',
     overview:
       '包裝 MediaMTX CLI 與 Control API：檢查版本、驗證設定檔、列出串流路徑、單一路徑狀態、錄影清單、' +
-      '全域設定與路徑設定。API 類工具只送 HTTP GET，不新增、修改或刪除任何東西。' +
-      '來源 URL 中的攝影機帳密一律遮蔽成 ***:***@。',
+      '全域設定與路徑設定。八個 MCP 工具全部唯讀，API 類只送 HTTP GET。' +
+      '面板另有 mediamtx_write_config：只把結構化欄位產生為 YAML，寫入受管目錄，寫入前一定先驗證；' +
+      'mediamtx_stop_path／mediamtx_resume_path：停止時先快照路徑設定再刪除執行期路徑，恢復時把快照 POST 回去；' +
+      '以及用 iframe 嵌入 MediaMTX 內建 WebRTC 播放頁的「串流預覽」卡片。' +
+      'API 回傳的來源 URL 帳密一律遮蔽成 ***:***@；停止時的快照只留在伺服器記憶體，不會回傳。',
     prerequisites: [
       'CLI 類工具需要 mediamtx 執行檔，可用 MEDIAMTX_BIN 指定；API 類工具不需要執行檔。',
       'API 類工具要求 MediaMTX 正在執行，且設定中 api: true；預設位址 127.0.0.1:9997。',
       'MediaMTX 不在本機時，apiAddress 填可達的 host:port；API 有認證時請確認網路層可達。',
       '設定檔驗證只接受 .yml／.yaml，且只讀檔、不啟動 server。',
+      '設定產生器需要可執行的 mediamtx，才能用 --validate-conf 驗證暫存檔；寫入位置預設 data/mediamtx，可用 MEDIAMTX_CONFIG_DIR 覆寫。',
+      '串流預覽需要 MediaMTX 的 webrtc 有開（預設 :8889）；iframe 直接載入 MediaMTX 的播放頁，面板不經手影像。',
       'JSON 輸出在 render 階段上限 20000 字元；完整資料仍在 structuredContent。',
     ],
     steps: [
@@ -643,8 +648,20 @@ export const GUIDES = {
         body: '修改 mediamtx.yml 後先用 validate_config 檢查；valid=false 會附上 CLI 的錯誤訊息，且不會啟動 server。',
       },
       {
+        title: '產生設定檔',
+        body: '在「產生設定檔」卡片填檔名、API／RTSP 位址、傳輸方式與串流路徑，先按「預覽並驗證」，確認 YAML 後再寫入。路徑列預填兩條公開 RTSP 測試串流（ucsd-plaza、vaison-romaine，2026-12-13 實測可拉流且 WebRTC 預覽可播，可能隨時失效），可直接拿來驗證流程；用不到就按「移除」。檔名只能是單純的 .yml／.yaml，不能帶路徑；既有檔預設不覆寫，勾選覆寫才會替換並保留 .bak。',
+      },
+      {
         title: '看即時路徑',
         body: 'list_paths 列出所有路徑的 ready 狀態、來源、讀取人數與流量。單一路徑用 get_path 看 tracks 與讀取者細節。',
+      },
+      {
+        title: '在面板看畫面',
+        body: '「串流預覽」卡片用 iframe 嵌入 MediaMTX 內建的 WebRTC 播放頁：填 WebRTC 位址（預設 127.0.0.1:8889），路徑名稱改成下拉選單、選項自動取自 Control API 的路徑清單（可按「重新整理清單」更新；設定檔重啟後新路徑才會出現），選好後按「載入預覽」，也可按「另開新頁」單獨播放。畫面直接由 MediaMTX 提供，面板不轉碼、不錄製；遠端使用時把 127.0.0.1 換成實際可達的位址。',
+      },
+      {
+        title: '停止／恢復串流',
+        body: '選好路徑後按「停止串流」（會先跳確認）：面板先向 Control API 取得該路徑的設定快照，存在伺服器記憶體，再刪除執行期路徑——MediaMTX 會斷開對來源的連線，錄影也跟著停止。「恢復串流」把快照原樣 POST 回去，路徑重新拉流。兩者都只影響本次 MediaMTX 執行：重啟後以設定檔為準（設定檔有定義的路徑會自動回來）；重啟後按「恢復串流」會提示沒有快照。快照含原始來源帳密，只留在伺服器端，輸出與畫面都不會顯示。',
       },
       {
         title: '錄影與設定',
@@ -690,11 +707,30 @@ export const GUIDES = {
         symptom: '輸出只顯示部分內容',
         fix: 'render 文字上限 20000 字元；完整 JSON 在 structuredContent，或縮小查詢範圍（例如單一路徑）。',
       },
+      {
+        symptom: '恢復串流沒有生效',
+        fix: '只有本次 MediaMTX 執行中、由面板停止的路徑才有快照。MediaMTX 重啟後快照失效，設定檔定義的路徑本來就會自動回來；路徑仍在設定中時（例如只做過恢復）會回 resumed: false，不會重複新增。',
+      },
+      {
+        symptom: '預覽畫面空白',
+        fix: '先確認 MediaMTX 執行中且 webrtc: true（預設 :8889）、位址與路徑名稱正確、該路徑 ready。若 MediaMTX 日誌出現「WebRTC doesn\'t support H264 streams with B-frames」，代表來源含 B-frame，WebRTC 無法播放（Wowza 公開測試流即屬此類）；改用 baseline／main profile 的攝影機，或以 HLS（:8888）收看。遠端瀏覽時 127.0.0.1 要換成 MediaMTX 實際可達的位址，並確認 webrtcAddress 不是只綁 loopback。',
+      },
+      {
+        symptom: '寫入時說目標已存在',
+        fix: '預設不覆寫任何既有檔。確認要替換後勾選「允許覆寫」；舊檔會保留成同名 .bak。',
+      },
+      {
+        symptom: '產生的設定被 MediaMTX 拒絕',
+        fix: '多半是來源 URL、位址或檔名不符合白名單。看錯誤訊息修正後重新預覽；驗證失敗時不會留下目標檔或暫存檔。',
+      },
     ],
     safety: [
-      '所有 API 呼叫都是 GET：不會新增、修改或刪除路徑與設定。',
-      '帳密會被遮蔽，但輸出仍可能包含串流位址與觀眾資訊；分享前先確認。',
-      '設定檔驗證只讀檔，不會啟動或重啟 MediaMTX；變更設定仍需由你自行部署。',
+      '八個 MCP 工具全部唯讀：API 呼叫都是 GET，不會新增、修改或刪除路徑與設定。',
+      '設定產生器只在面板出現（Agent 看不到），且只寫入受管目錄；檔名不能帶路徑，不能寫到任意位置。',
+      '寫入前一定先跑 --validate-conf；既有檔需明確勾選覆寫才會替換，並保留 .bak。',
+      '帳密會被遮蔽，但輸出與 YAML 預覽仍可能包含串流位址；分享前先確認。',
+      '串流預覽只嵌入 MediaMTX 提供的播放頁，面板不代理、不轉碼、不錄製畫面；播放權限仍由 MediaMTX 的認證設定決定。',
+      '設定檔驗證與產生器都不會啟動或重啟 MediaMTX；新檔要用啟動參數指定，或自行重啟實例。',
     ],
   },
 };

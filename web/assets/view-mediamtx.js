@@ -1,7 +1,9 @@
 /**
- * mediamtx 面板：設定檔驗證 + Control API 唯讀查詢。
+ * mediamtx 面板：設定檔驗證 + Control API 唯讀查詢 + WebRTC 播放頁預覽 + 停止／恢復。
  *
- * 只送 GET；API 需要 MediaMTX 正在跑且 api: true。
+ * 查詢只送 GET；停止串流是面板限定：先 GET 快照、再 DELETE 執行期路徑，
+ * 恢復時把快照 POST 回 add。API 需要 MediaMTX 正在跑且 api: true。
+ * 預覽是用 iframe 嵌入 MediaMTX 內建播放頁（預設 :8889），面板不轉碼、不錄製。
  * 來源 URL 可能夾帶攝影機帳密，後端已把 userinfo 遮蔽成 ***:***，面板不再另做處理。
  */
 import { invokeCommand, ApiError } from './api.js';
@@ -10,6 +12,22 @@ import { createOutputCard } from './output-card.js';
 
 const STORE_KEY = 'mcps.mediamtx.form/v1';
 const DEFAULT_ADDRESS = '127.0.0.1:9997';
+const DEFAULT_WEBRTC_ADDRESS = '127.0.0.1:8889';
+const DEFAULT_CONFIG_PATH = 'C:/Users/final/Documents/vic/mcps/vendor/mediamtx/mediamtx.yml';
+const DEFAULT_RTSP_ADDRESS = ':8554';
+const DEFAULT_UCSD_SOURCE = 'rtsp://132.239.12.145/axis-media/media.amp';
+const DEFAULT_VAISON_SOURCE = 'rtsp://176.139.87.16/axis-media/media.amp';
+const LOG_LEVELS = [
+  { id: 'debug', label: 'debug' },
+  { id: 'info', label: 'info' },
+  { id: 'warn', label: 'warn' },
+  { id: 'error', label: 'error' },
+];
+const TRANSPORTS = [
+  { id: 'tcp', label: 'TCP' },
+  { id: 'udp', label: 'UDP' },
+  { id: 'multicast', label: 'Multicast' },
+];
 
 const QUERIES = [
   { id: 'paths', label: '所有路徑狀態', command: 'mediamtx_list_paths' },
@@ -54,6 +72,17 @@ function cell(value) {
   return value === undefined || value === null || value === '' ? '—' : String(value);
 }
 
+function sourceLabel(value) {
+  if (typeof value === 'string' && value !== '') return value;
+  if (value && typeof value === 'object') {
+    const type = typeof value.type === 'string' && value.type !== '' ? value.type : null;
+    const id = typeof value.id === 'string' && value.id !== '' ? value.id : null;
+    if (type && id) return `${type} (${id})`;
+    if (type) return type;
+  }
+  return '—';
+}
+
 export function createMediamtxView({ setStatus }) {
   const saved = readSaved();
 
@@ -75,7 +104,7 @@ export function createMediamtxView({ setStatus }) {
     autocomplete: 'off',
     spellcheck: 'false',
   });
-  configInput.value = saved.configPath ?? '';
+  configInput.value = saved.configPath || DEFAULT_CONFIG_PATH;
   const configTimeoutInput = h('input', {
     class: 'input',
     id: 'mtx-config-timeout',
@@ -97,6 +126,344 @@ export function createMediamtxView({ setStatus }) {
     ),
     h('div', { class: 'form-actions' }, validateButton, h('span', { class: 'form-actions-spacer' }), validateState),
   );
+
+  // ---- 設定產生器（面板限定寫入）
+  let generatorBusy = false;
+  let previewYaml = null;
+  let downloadReady = false;
+  let targetExists = false;
+
+  const genFileName = h('input', {
+    class: 'input',
+    id: 'mtx-gen-file',
+    placeholder: 'site.yml',
+    autocomplete: 'off',
+    spellcheck: 'false',
+  });
+  genFileName.value = 'site.yml';
+  const genLogLevel = select(LOG_LEVELS, 'info', 'mtx-gen-log');
+  const genApi = h('input', { type: 'checkbox' });
+  genApi.checked = true;
+  const genApiAddress = h('input', {
+    class: 'input',
+    id: 'mtx-gen-api',
+    placeholder: DEFAULT_ADDRESS,
+    autocomplete: 'off',
+    spellcheck: 'false',
+  });
+  genApiAddress.value = DEFAULT_ADDRESS;
+  const genRtspAddress = h('input', {
+    class: 'input',
+    id: 'mtx-gen-rtsp',
+    placeholder: DEFAULT_RTSP_ADDRESS,
+    autocomplete: 'off',
+    spellcheck: 'false',
+  });
+  genRtspAddress.value = DEFAULT_RTSP_ADDRESS;
+
+  function switchLabel(input, text) {
+    return h('label', { class: 'switch' }, input, h('span', {}, text));
+  }
+
+  const transportBoxes = TRANSPORTS.map((entry) => {
+    const input = h('input', { type: 'checkbox' });
+    input.checked = entry.id === 'tcp';
+    return { id: entry.id, input, label: switchLabel(input, entry.label) };
+  });
+  const genTransportWrap = h('div', { class: 'mtx-checks' }, ...transportBoxes.map((entry) => entry.label));
+
+  const genPaths = h('div', { class: 'mtx-path-list' });
+  const pathRows = [];
+  let pathSeq = 0;
+
+  const genAddPathButton = h('button', { class: 'btn btn-sm btn-ghost', type: 'button' }, '新增路徑');
+  const genPathsHead = h(
+    'div',
+    { class: 'mtx-subhead' },
+    h('h3', {}, '串流路徑'),
+    h('span', { class: 'field-hint' }, '至少一條；名稱不可重複；前兩列預填公開測試串流（UCSD、Vaison，可能隨時失效）'),
+    h('span', { class: 'card-head-spacer' }),
+    genAddPathButton,
+  );
+
+  const genPreviewButton = h('button', { class: 'btn btn-ghost', type: 'submit' }, '預覽並驗證');
+  const genWriteButton = h('button', { class: 'btn btn-primary', type: 'button' }, '寫入設定檔');
+  const genDownloadButton = h('button', { class: 'btn btn-ghost', type: 'button' }, '下載 YAML');
+  genDownloadButton.disabled = true;
+  const genOverwrite = h('input', { type: 'checkbox' });
+  const genState = h('span', { class: 'result-target empty' }, '尚未預覽');
+  const genWritten = h('div', { class: 'mtx-written', hidden: '' });
+  const genPreviewCaption = h('strong', {}, 'YAML 預覽');
+  const genPreview = h('pre', { class: 'message-block', hidden: '' });
+  const genPreviewWrap = h(
+    'div',
+    { class: 'mtx-preview', hidden: '' },
+    h(
+      'div',
+      { class: 'mtx-preview-head' },
+      genPreviewCaption,
+      h('span', { class: 'field-hint' }, '預覽會包含來源帳密，請勿截圖或分享。'),
+    ),
+    genPreview,
+  );
+
+  function syncButtons() {
+    genPreviewButton.disabled = generatorBusy;
+    genWriteButton.disabled = generatorBusy || (targetExists && !genOverwrite.checked);
+    genDownloadButton.disabled = generatorBusy || !downloadReady;
+  }
+
+  function markDirty() {
+    if (previewYaml === null) return;
+    downloadReady = false;
+    genPreviewCaption.textContent = 'YAML 預覽（內容已變更，請重新預覽）';
+    syncButtons();
+  }
+
+  function syncRemoveButtons() {
+    for (const row of pathRows) row.remove.disabled = pathRows.length <= 1;
+  }
+
+  function renumberPaths() {
+    pathRows.forEach((row, index) => {
+      row.indexNode.textContent = String(index + 1);
+    });
+  }
+
+  function addPathRow(seed = {}) {
+    const suffix = String(++pathSeq);
+    const nameInput = h('input', {
+      class: 'input',
+      id: `mtx-gen-path-${suffix}-name`,
+      placeholder: 'cam1',
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
+    nameInput.value = seed.name ?? '';
+    const sourceInput = h('input', {
+      class: 'input',
+      id: `mtx-gen-path-${suffix}-source`,
+      placeholder: 'rtsp://user:pass@192.168.1.10:554/stream1',
+      autocomplete: 'off',
+      spellcheck: 'false',
+    });
+    sourceInput.value = seed.source ?? '';
+    const record = h('input', { type: 'checkbox' });
+    const onDemand = h('input', { type: 'checkbox' });
+    const remove = h('button', { class: 'btn btn-sm btn-ghost', type: 'button' }, '移除');
+    const indexNode = h('span', { class: 'mtx-path-index' }, String(pathRows.length + 1));
+    const row = h(
+      'div',
+      { class: 'mtx-path-row' },
+      indexNode,
+      field('名稱', nameInput),
+      field('來源 URL', sourceInput),
+      h('div', { class: 'mtx-path-flags' }, switchLabel(record, '錄影'), switchLabel(onDemand, '隨選連線')),
+      remove,
+    );
+    const handle = { row, indexNode, nameInput, sourceInput, record, onDemand, remove };
+    remove.addEventListener('click', () => {
+      if (pathRows.length <= 1) return;
+      const index = pathRows.indexOf(handle);
+      if (index >= 0) pathRows.splice(index, 1);
+      row.remove();
+      renumberPaths();
+      syncRemoveButtons();
+      markDirty();
+    });
+    pathRows.push(handle);
+    genPaths.append(row);
+    renumberPaths();
+    syncRemoveButtons();
+    markDirty();
+  }
+
+  genAddPathButton.addEventListener('click', () => {
+    addPathRow();
+    const last = pathRows[pathRows.length - 1];
+    last?.nameInput.focus();
+  });
+
+  function selectedTransports() {
+    return transportBoxes.filter((entry) => entry.input.checked).map((entry) => entry.id);
+  }
+
+  function buildGeneratorInput(dryRun) {
+    const fileName = genFileName.value.trim();
+    if (!/\.(ya?ml)$/i.test(fileName)) {
+      toast('檔名需以 .yml 或 .yaml 結尾', 'error');
+      genFileName.focus();
+      return null;
+    }
+    const rtspTransports = selectedTransports();
+    if (rtspTransports.length === 0) {
+      toast('至少選一種 RTSP 傳輸方式', 'error');
+      transportBoxes[0]?.input.focus();
+      return null;
+    }
+    const paths = [];
+    for (const [index, row] of pathRows.entries()) {
+      const name = row.nameInput.value.trim();
+      const source = row.sourceInput.value.trim();
+      if (name === '' || source === '') {
+        toast(`第 ${index + 1} 條路徑的名稱與來源都要填`, 'error');
+        (name === '' ? row.nameInput : row.sourceInput).focus();
+        return null;
+      }
+      paths.push({ name, source, record: row.record.checked, sourceOnDemand: row.onDemand.checked });
+    }
+    return {
+      fileName,
+      logLevel: genLogLevel.value,
+      api: genApi.checked,
+      apiAddress: genApiAddress.value.trim(),
+      rtspAddress: genRtspAddress.value.trim(),
+      rtspTransports,
+      paths,
+      overwrite: genOverwrite.checked,
+      dryRun,
+    };
+  }
+
+  const generatorCore = h(
+    'div',
+    {},
+    h(
+      'p',
+      { class: 'field-hint' },
+      '只把下列欄位產生為 YAML，不接受任意 YAML 文字。寫入位置是伺服器端的受管目錄（預設 data/mediamtx，可用 MEDIAMTX_CONFIG_DIR 覆寫）；寫入前一定先跑 --validate-conf，既有檔會保留 .bak。表單內容不會存進瀏覽器。',
+    ),
+    h(
+      'div',
+      { class: 'grid-form' },
+      field('檔名', genFileName, '只能寫在受管目錄內，例如 site.yml'),
+      field('日誌等級', genLogLevel, '寫入 logLevel'),
+      field('Control API', h('div', { class: 'mtx-checks' }, switchLabel(genApi, '啟用（api: true）')), '關閉後面板查詢會失效'),
+      field('API 位址', genApiAddress, 'host:port，不帶 http://'),
+      field('RTSP 位址', genRtspAddress, '預設 :8554；也可寫 127.0.0.1:8554'),
+      field('RTSP 傳輸', genTransportWrap, '預設只開 TCP；UDP／Multicast 依現場網路加開'),
+    ),
+    genPathsHead,
+    genPaths,
+  );
+  generatorCore.addEventListener('input', markDirty);
+  generatorCore.addEventListener('change', markDirty);
+
+  const generatorForm = h(
+    'form',
+    { class: 'card-body', novalidate: '' },
+    generatorCore,
+    genWritten,
+    h(
+      'div',
+      { class: 'form-actions mtx-actions' },
+      genPreviewButton,
+      genWriteButton,
+      genDownloadButton,
+      switchLabel(genOverwrite, '允許覆寫（保留 .bak）'),
+      h('span', { class: 'form-actions-spacer' }),
+      genState,
+    ),
+    genPreviewWrap,
+  );
+
+  addPathRow({ name: 'ucsd-plaza', source: DEFAULT_UCSD_SOURCE });
+  addPathRow({ name: 'vaison-romaine', source: DEFAULT_VAISON_SOURCE });
+
+  async function runGenerator(dryRun) {
+    const input = buildGeneratorInput(dryRun);
+    if (input === null) return;
+    if (!dryRun && genOverwrite.checked && !window.confirm('目標若已存在將被取代，舊檔會保留為 .bak。要繼續嗎？')) {
+      return;
+    }
+    generatorBusy = true;
+    genState.textContent = dryRun ? '驗證中…' : '寫入中…';
+    genState.className = 'result-target empty';
+    syncButtons();
+    setStatus('busy', dryRun ? '驗證產生的 MediaMTX 設定…' : '寫入 MediaMTX 設定…');
+    const began = performance.now();
+    try {
+      const { result, text } = await invokeCommand('mediamtx_write_config', input);
+      outputCard.show(text, performance.now() - began);
+      targetExists = result.targetExists === true;
+      previewYaml = typeof result.yaml === 'string' ? result.yaml : '';
+      downloadReady = true;
+      genPreview.textContent = previewYaml;
+      genPreview.hidden = false;
+      genPreviewWrap.hidden = false;
+      genPreviewCaption.textContent = 'YAML 預覽';
+      if (dryRun) {
+        clear(genWritten);
+        genWritten.hidden = false;
+        genWritten.append(
+          h(
+            'p',
+            { class: 'field-hint' },
+            `寫入位置：${result.path}${targetExists ? '（已存在，需勾選覆寫）' : '（尚未建立）'}`,
+          ),
+        );
+        genState.textContent = targetExists ? '驗證通過；目標已存在，需勾選覆寫' : '驗證通過；尚未寫入';
+        genState.className = 'result-target';
+        setStatus('idle', targetExists ? '設定驗證通過，目標已存在' : '設定驗證通過，尚未寫入');
+        toast(targetExists ? '設定有效；目標已存在，寫入前請勾選覆寫' : '設定有效，尚未寫入', 'ok');
+      } else {
+        targetExists = true;
+        configInput.value = result.path;
+        persist();
+        clear(genWritten);
+        genWritten.hidden = false;
+        genWritten.append(
+          h(
+            'div',
+            { class: 'banner banner-info' },
+            result.overwritten ? `已覆寫 ${result.fileName}，舊檔保留為 .bak` : `已寫入 ${result.fileName}（${result.bytes} bytes）`,
+          ),
+          h(
+            'p',
+            { class: 'field-hint' },
+            `檔案：${result.path}${result.backupPath ? ` · 備份：${result.backupPath}` : ''}`,
+          ),
+          h('p', { class: 'field-hint' }, '啟動 MediaMTX 時指定這個檔案；已啟動的實例需重啟才會改用新檔。'),
+          h('pre', { class: 'message-block' }, `mediamtx "${result.path}"`),
+        );
+        genState.textContent = result.overwritten ? '已覆寫' : '已寫入';
+        genState.className = 'result-target';
+        setStatus('idle', result.summary);
+        toast(result.overwritten ? '已覆寫設定檔（舊檔保留 .bak）' : '設定檔已寫入', 'ok');
+      }
+    } catch (error) {
+      downloadReady = false;
+      reportError(error, genState, {
+        fileName: genFileName,
+        apiAddress: genApiAddress,
+        rtspAddress: genRtspAddress,
+      });
+    } finally {
+      generatorBusy = false;
+      syncButtons();
+    }
+  }
+
+  genOverwrite.addEventListener('change', syncButtons);
+  genWriteButton.addEventListener('click', () => {
+    void runGenerator(false);
+  });
+  genDownloadButton.addEventListener('click', () => {
+    if (!previewYaml) return;
+    const blob = new Blob([previewYaml], { type: 'text/yaml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = h('a', { href: url, download: genFileName.value.trim() || 'mediamtx.yml' });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('已下載 YAML', 'ok');
+  });
+  generatorForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void runGenerator(true);
+  });
+  syncButtons();
 
   // ---- Control API
   const apiInput = h('input', {
@@ -141,6 +508,80 @@ export function createMediamtxView({ setStatus }) {
     h('div', { class: 'form-actions' }, queryButton, h('span', { class: 'form-actions-spacer' }), queryState),
   );
 
+  // ---- 串流預覽（iframe 嵌入 MediaMTX WebRTC 播放頁）
+  const previewAddressInput = h('input', {
+    class: 'input',
+    id: 'mtx-preview-address',
+    placeholder: DEFAULT_WEBRTC_ADDRESS,
+    autocomplete: 'off',
+    spellcheck: 'false',
+  });
+  previewAddressInput.value = saved.webRtcAddress ?? DEFAULT_WEBRTC_ADDRESS;
+  const previewPathSelect = h('select', { class: 'input', id: 'mtx-preview-path' });
+  const initialPreviewPath = saved.previewPath ?? 'ucsd-plaza';
+  previewPathSelect.append(h('option', { value: initialPreviewPath }, initialPreviewPath));
+  previewPathSelect.value = initialPreviewPath;
+  const previewButton = h('button', { class: 'btn btn-primary', type: 'submit' }, '載入預覽');
+  const previewRefreshButton = h('button', { class: 'btn btn-ghost', type: 'button' }, '重新整理清單');
+  const previewStopButton = h('button', { class: 'btn btn-danger', type: 'button' }, '停止串流');
+  const previewResumeButton = h('button', { class: 'btn btn-ghost', type: 'button' }, '恢復串流');
+  const previewState = h('span', { class: 'result-target empty' }, '尚未載入');
+  const previewLink = h(
+    'a',
+    { class: 'btn btn-ghost', href: '#', target: '_blank', rel: 'noopener noreferrer', hidden: '' },
+    '另開新頁',
+  );
+  const previewEmpty = h(
+    'div',
+    { class: 'mtx-preview-empty' },
+    h('strong', {}, '尚未載入播放器'),
+    h(
+      'span',
+      {},
+      '填入 MediaMTX 的 WebRTC 位址、選好路徑後按「載入預覽」。畫面直接由 MediaMTX 的播放頁提供；面板不轉碼、不錄製。',
+    ),
+  );
+  const previewFrame = h('iframe', {
+    class: 'mtx-frame',
+    title: 'MediaMTX 串流預覽',
+    allow: 'autoplay; fullscreen',
+    hidden: '',
+  });
+  const previewForm = h(
+    'form',
+    { class: 'card-body', novalidate: '' },
+    h(
+      'div',
+      { class: 'grid-form' },
+      field('WebRTC 位址', previewAddressInput, 'host:port，不帶 http:// 或路徑；預設 127.0.0.1:8889'),
+      field('路徑名稱', previewPathSelect, '選項取自 Control API（上方 API 位址）的 path 清單；設定檔重啟後才會出現'),
+    ),
+    h(
+      'div',
+      { class: 'form-actions' },
+      previewButton,
+      previewRefreshButton,
+      previewStopButton,
+      previewResumeButton,
+      previewLink,
+      h('span', { class: 'form-actions-spacer' }),
+      previewState,
+    ),
+    h('div', { class: 'mtx-preview-stage' }, previewEmpty, previewFrame),
+    h(
+      'p',
+      { class: 'field-hint mtx-preview-note' },
+      'WebRTC 不支援含 B-frame 的 H.264，這類來源預覽會是黑畫面（MediaMTX 日誌會寫明）；' +
+        '預填的 ucsd-plaza 與 vaison-romaine 為 baseline profile，可正常預覽。HLS 不受此限制。',
+    ),
+    h(
+      'p',
+      { class: 'field-hint mtx-preview-note' },
+      '「停止串流」會刪掉 MediaMTX 的執行期路徑（斷開對來源的連線，錄影也停止）；' +
+        '「恢復串流」用停止時的快照接回，只在本次 MediaMTX 執行期間有效，重啟後會回到設定檔內容。',
+    ),
+  );
+
   // ---- 結果
   const resultTitle = h('h2', {}, '查詢結果');
   const countTag = h('span', { class: 'live-tag' }, '');
@@ -162,7 +603,24 @@ export function createMediamtxView({ setStatus }) {
     { class: 'view' },
     h('section', { class: 'card' }, h('header', { class: 'card-head' }, h('h2', {}, 'CLI 自我檢查')), cliBody),
     h('section', { class: 'card' }, h('header', { class: 'card-head' }, h('h2', {}, '設定檔驗證')), validateForm),
+    h(
+      'section',
+      { class: 'card' },
+      h(
+        'header',
+        { class: 'card-head' },
+        h('h2', {}, '產生設定檔'),
+        h('span', { class: 'live-tag' }, '面板限定'),
+      ),
+      generatorForm,
+    ),
     h('section', { class: 'card' }, h('header', { class: 'card-head' }, h('h2', {}, 'Control API（唯讀）')), queryForm),
+    h(
+      'section',
+      { class: 'card' },
+      h('header', { class: 'card-head' }, h('h2', {}, '串流預覽'), h('span', { class: 'live-tag' }, 'iframe')),
+      previewForm,
+    ),
     resultCard,
     outputCard.element,
   );
@@ -178,6 +636,8 @@ export function createMediamtxView({ setStatus }) {
           apiTimeoutSec: Number(apiTimeoutInput.value),
           query: querySelect.value,
           name: nameInput.value,
+          webRtcAddress: previewAddressInput.value.trim(),
+          previewPath: previewPathSelect.value.trim(),
         }),
       );
     } catch {
@@ -187,6 +647,174 @@ export function createMediamtxView({ setStatus }) {
 
   function syncNameField() {
     nameField.hidden = querySelect.value !== 'path';
+  }
+
+  const ADDRESS_PATTERN = /^[A-Za-z0-9.-]+:\d{1,5}$/;
+
+  function fillPreviewPaths(entries, selected) {
+    clear(previewPathSelect);
+    const seen = new Set();
+    for (const entry of entries) {
+      if (typeof entry.name !== 'string' || entry.name === '' || seen.has(entry.name)) continue;
+      seen.add(entry.name);
+      previewPathSelect.append(
+        h('option', { value: entry.name }, entry.ready === false ? `${entry.name}（未連線）` : entry.name),
+      );
+    }
+    const chosen = typeof selected === 'string' && selected !== '' ? selected : previewPathSelect.value;
+    if (chosen && !seen.has(chosen)) previewPathSelect.append(h('option', { value: chosen }, chosen));
+    if (chosen) previewPathSelect.value = chosen;
+  }
+
+  let previewPathsBusy = false;
+  async function refreshPreviewPaths({ silent = false } = {}) {
+    if (previewPathsBusy) return;
+    previewPathsBusy = true;
+    previewRefreshButton.disabled = true;
+    try {
+      const { result } = await invokeCommand('mediamtx_list_paths', {
+        apiAddress: apiInput.value.trim(),
+        timeoutSec: Number(apiTimeoutInput.value),
+      });
+      const items = Array.isArray(result.items) ? result.items : [];
+      fillPreviewPaths(
+        items.map((item) => ({ name: item.name, ready: item.ready === true })),
+        previewPathSelect.value,
+      );
+      if (!silent) {
+        previewState.textContent = `路徑清單已更新（${items.length} 條）`;
+        previewState.className = 'result-target';
+        toast(`已更新路徑清單（${items.length} 條）`, 'ok');
+      }
+    } catch (error) {
+      if (!silent) reportError(error, previewState, { apiAddress: apiInput, timeoutSec: apiTimeoutInput });
+    } finally {
+      previewPathsBusy = false;
+      previewRefreshButton.disabled = false;
+    }
+  }
+
+  function loadPreview() {
+    const address = previewAddressInput.value.trim();
+    const name = previewPathSelect.value.trim();
+    previewAddressInput.removeAttribute('aria-invalid');
+    previewPathSelect.removeAttribute('aria-invalid');
+    if (!ADDRESS_PATTERN.test(address) || name === '') {
+      if (!ADDRESS_PATTERN.test(address)) previewAddressInput.setAttribute('aria-invalid', 'true');
+      if (name === '') previewPathSelect.setAttribute('aria-invalid', 'true');
+      previewState.textContent = '位址或路徑格式錯誤';
+      previewState.className = 'result-target';
+      toast('WebRTC 位址需為 host:port，且要選擇路徑', 'error');
+      return;
+    }
+    const url = `http://${address}/${encodeURIComponent(name)}/`;
+    if (previewFrame.getAttribute('src') === url) previewFrame.src = 'about:blank';
+    previewFrame.src = url;
+    previewFrame.hidden = false;
+    previewEmpty.hidden = true;
+    previewLink.href = url;
+    previewLink.hidden = false;
+    previewState.textContent = '已載入；空白畫面表示 webrtc 未開或串流未 ready';
+    previewState.className = 'result-target';
+    setStatus('idle', `預覽 ${url}`);
+    persist();
+  }
+
+  function previewingPath(name) {
+    const src = previewFrame.getAttribute('src') ?? '';
+    return src !== '' && src !== 'about:blank' && src.includes(`/${encodeURIComponent(name)}/`);
+  }
+
+  function unloadPreview() {
+    previewFrame.src = 'about:blank';
+    previewFrame.hidden = true;
+    previewEmpty.hidden = false;
+    previewLink.hidden = true;
+  }
+
+  let streamActionBusy = false;
+  const STREAM_FIELDS = { apiAddress: apiInput, timeoutSec: apiTimeoutInput, name: previewPathSelect };
+
+  async function stopStream() {
+    const name = previewPathSelect.value.trim();
+    previewPathSelect.removeAttribute('aria-invalid');
+    if (name === '') {
+      previewPathSelect.setAttribute('aria-invalid', 'true');
+      toast('請先選擇要停止的路徑', 'error');
+      return;
+    }
+    if (streamActionBusy) return;
+    if (
+      !window.confirm(
+        `確定停止「${name}」？\n\nMediaMTX 會斷開對來源的連線，錄影也會停止。` +
+          '停止期間可用「恢復串流」接回，重啟 MediaMTX 後以設定檔為準。',
+      )
+    ) {
+      return;
+    }
+    streamActionBusy = true;
+    previewStopButton.disabled = true;
+    previewResumeButton.disabled = true;
+    previewState.textContent = '停止中…';
+    previewState.className = 'result-target empty';
+    setStatus('busy', `停止 ${name}…`);
+    try {
+      const { result } = await invokeCommand('mediamtx_stop_path', {
+        name,
+        apiAddress: apiInput.value.trim(),
+        timeoutSec: Number(apiTimeoutInput.value),
+      });
+      if (previewingPath(name)) unloadPreview();
+      previewState.textContent = result.summary;
+      previewState.className = 'result-target';
+      outputCard.show(`${result.summary}\n\nresumeAvailable: ${result.resumeAvailable}\nrecord: ${result.record}`);
+      setStatus('idle', `已停止 ${name}`, result.summary);
+      toast(`已停止 ${name}`, 'ok');
+    } catch (error) {
+      reportError(error, previewState, STREAM_FIELDS);
+    } finally {
+      streamActionBusy = false;
+      previewStopButton.disabled = false;
+      previewResumeButton.disabled = false;
+      void refreshPreviewPaths({ silent: true });
+    }
+  }
+
+  async function resumeStream() {
+    const name = previewPathSelect.value.trim();
+    previewPathSelect.removeAttribute('aria-invalid');
+    if (name === '') {
+      previewPathSelect.setAttribute('aria-invalid', 'true');
+      toast('請先選擇要恢復的路徑', 'error');
+      return;
+    }
+    if (streamActionBusy) return;
+    streamActionBusy = true;
+    previewStopButton.disabled = true;
+    previewResumeButton.disabled = true;
+    previewState.textContent = '恢復中…';
+    previewState.className = 'result-target empty';
+    setStatus('busy', `恢復 ${name}…`);
+    try {
+      const { result } = await invokeCommand('mediamtx_resume_path', {
+        name,
+        apiAddress: apiInput.value.trim(),
+        timeoutSec: Number(apiTimeoutInput.value),
+      });
+      previewState.textContent = result.summary;
+      previewState.className = 'result-target';
+      outputCard.show(`${result.summary}\n\nresumed: ${result.resumed}\nrecord: ${result.record}`);
+      setStatus('idle', result.resumed ? `已恢復 ${name}` : `${name} 已在設定中`, result.summary);
+      toast(result.resumed ? `已恢復 ${name}` : `${name} 已在設定中`, 'ok');
+      if (result.resumed) loadPreview();
+    } catch (error) {
+      reportError(error, previewState, STREAM_FIELDS);
+    } finally {
+      streamActionBusy = false;
+      previewStopButton.disabled = false;
+      previewResumeButton.disabled = false;
+      void refreshPreviewPaths({ silent: true });
+    }
   }
 
   function reportError(error, target, fields) {
@@ -258,7 +886,7 @@ export function createMediamtxView({ setStatus }) {
           return [
             item.name ?? '?',
             ready ? 'ready' : 'down',
-            item.source ?? '—',
+            sourceLabel(item.source),
             Array.isArray(item.readers) ? item.readers.length : 0,
             bytes(item.bytesReceived),
           ];
@@ -428,11 +1056,18 @@ export function createMediamtxView({ setStatus }) {
     event.preventDefault();
     void query();
   });
+  previewForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    loadPreview();
+  });
+  previewRefreshButton.addEventListener('click', () => void refreshPreviewPaths());
+  previewStopButton.addEventListener('click', () => void stopStream());
+  previewResumeButton.addEventListener('click', () => void resumeStream());
   querySelect.addEventListener('change', () => {
     syncNameField();
     persist();
   });
-  for (const node of [configInput, configTimeoutInput, apiInput, apiTimeoutInput, nameInput]) {
+  for (const node of [configInput, configTimeoutInput, apiInput, apiTimeoutInput, nameInput, previewAddressInput, previewPathSelect]) {
     node.addEventListener('change', persist);
   }
 
@@ -442,6 +1077,7 @@ export function createMediamtxView({ setStatus }) {
       syncNameField();
       setStatus('idle', '就緒', 'mediamtx');
       await checkVersion({ silent: true });
+      void refreshPreviewPaths({ silent: true });
     },
   };
 }

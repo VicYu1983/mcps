@@ -1,7 +1,7 @@
 /**
  * mediamtx 模組：命令定義。
  *
- * 八個工具，全部唯讀，與 2026-12-11 的預覽版對齊：
+ * 八個唯讀工具，與 2026-12-11 的預覽版對齊：
  *   mediamtx_version              回傳 CLI 版本，不需 server 在跑
  *   mediamtx_help                 回傳 CLI --help，不需 server 在跑
  *   mediamtx_validate_config      驗證 .yml／.yaml 設定檔，不啟動 server
@@ -11,16 +11,30 @@
  *   mediamtx_get_global_config    讀取目前生效的全域設定
  *   mediamtx_list_path_configs    讀取設定檔中的路徑設定
  *
- * API 類工具只送 HTTP GET，不新增／修改／刪除任何東西。來源 URL 可能夾帶
- * 攝影機帳密，所有回傳資料在離開前都會把 userinfo 遮蔽成 ***:***@。
+ * 另有三個面板限定工具（不掛 MCP）：
+ *   mediamtx_write_config   只把結構化欄位產生為 YAML，寫進受管目錄，寫入前一定先驗證
+ *   mediamtx_stop_path      先 GET 快照路徑設定，再 DELETE 執行期路徑（斷開來源、錄影停止）
+ *   mediamtx_resume_path    把停止時的快照 POST 回 v3/config/paths/add
+ *
+ * 停止／恢復是唯一會改動執行期狀態的 API 呼叫，而且只存在模組記憶體裡：
+ * 快照含原始來源（可能夾帶攝影機帳密），只留在伺服器端、絕不回傳；
+ * MediaMTX 重啟後快照失效，設定檔中定義的路徑本來就會自動回來。
+ * 其餘 API 工具仍只送 HTTP GET，所有回傳資料離開前都遮蔽成 ***:***@。
  */
 import { statSync } from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { defineCommand, type CommandDefinition } from '../../core/command.js'
 import { ToolboxError } from '../../core/errors.js'
-import { DEFAULT_API_ADDRESS, MediamtxApi, type MediamtxApiOptions, redactCredentials } from './api.js'
+import {
+  DEFAULT_API_ADDRESS,
+  MediamtxApi,
+  type MediamtxApiOptions,
+  normalizeApiAddress,
+  redactCredentials,
+} from './api.js'
 import { MediamtxCli, type MediamtxCliOptions, type MediamtxRunResult } from './cli.js'
+import { resolveConfigDir, writeConfigFile } from './config-writer.js'
 
 const ItemSchema = z.record(z.string(), z.unknown())
 const TimeoutSchema = z
@@ -38,6 +52,17 @@ const ApiAddressSchema = z
   .describe(`MediaMTX control API address host:port (default ${DEFAULT_API_ADDRESS})`)
 
 const MAX_JSON_RENDER = 20_000
+
+const ConfigPathSchema = z.object({
+  name: z.string().min(1).max(64).describe('Path name, for example cam1'),
+  source: z
+    .string()
+    .min(1)
+    .max(2048)
+    .describe('rtsp:// or rtsps:// source URL, or "publisher" to accept a publisher'),
+  record: z.boolean().optional().describe('Record this path continuously (default false)'),
+  sourceOnDemand: z.boolean().optional().describe('Connect to the source only when a reader is present'),
+})
 
 function timeoutError(action: string, seconds: number): ToolboxError {
   return new ToolboxError('timeout', `${action} did not finish within ${seconds} s`, {
@@ -80,11 +105,23 @@ function pretty(value: unknown): string {
   return text.length > MAX_JSON_RENDER ? `${text.slice(0, MAX_JSON_RENDER)}\n... (truncated)` : text
 }
 
+function sourceLabel(value: unknown): string {
+  if (typeof value === 'string' && value !== '') return value
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>
+    const type = typeof record.type === 'string' && record.type !== '' ? record.type : null
+    const id = typeof record.id === 'string' && record.id !== '' ? record.id : null
+    if (type && id) return `${type} (${id})`
+    if (type) return type
+  }
+  return '—'
+}
+
 function pathLine(item: Record<string, unknown>): string {
   const name = typeof item.name === 'string' ? item.name : '?'
   const ready = item.ready === true || item.available === true || item.online === true
   const readers = Array.isArray(item.readers) ? item.readers.length : 0
-  const source = typeof item.source === 'string' && item.source !== '' ? item.source : '—'
+  const source = sourceLabel(item.source)
   const bytes = typeof item.bytesReceived === 'number' ? `${item.bytesReceived} B` : '—'
   return `${name}\t${ready ? 'ready' : 'down'}\t${source}\t${readers} reader(s)\t${bytes}`
 }
@@ -105,6 +142,8 @@ function cliFailure(result: MediamtxRunResult, action: string): ToolboxError {
 export interface MediamtxModuleOptions {
   cli?: MediamtxCliOptions
   api?: MediamtxApiOptions
+  /** 面板產生器可寫入的目錄；預設 data/mediamtx，或環境變數 MEDIAMTX_CONFIG_DIR。 */
+  configDir?: string
 }
 
 export interface MediamtxModule {
@@ -116,6 +155,9 @@ export interface MediamtxModule {
 export function createMediamtxModule(options: MediamtxModuleOptions = {}): MediamtxModule {
   const cli = new MediamtxCli(options.cli)
   const api = new MediamtxApi(options.api)
+  /** 停止時的路徑快照；含原始來源，只在記憶體、不回傳，MediaMTX 重啟後自然失效。 */
+  const stoppedPaths = new Map<string, { config: Record<string, unknown>; stoppedAt: string }>()
+  const stoppedKey = (apiAddress: string, name: string): string => `${apiAddress}|${name}`
 
   const version = defineCommand({
     name: 'mediamtx_version',
@@ -444,8 +486,243 @@ export function createMediamtxModule(options: MediamtxModuleOptions = {}): Media
     },
   })
 
+  const writeConfig = defineCommand({
+    name: 'mediamtx_write_config',
+    title: 'Generate a MediaMTX configuration file',
+    description:
+      'Panel-only helper that renders a MediaMTX .yml file from structured fields (log level, API, RTSP address, transports and paths). ' +
+      'It never accepts raw YAML. The file is written only inside the managed config directory (data/mediamtx by default, or MEDIAMTX_CONFIG_DIR), ' +
+      'validated with --validate-conf before it replaces anything, and an existing file is kept as .bak only when overwrite is explicitly enabled. ' +
+      'Use dryRun to preview and validate without writing.',
+    input: z.object({
+      fileName: z.string().min(1).max(80).describe('Plain .yml/.yaml file name; folders and traversal are rejected'),
+      logLevel: z.enum(['debug', 'info', 'warn', 'error']).optional(),
+      api: z.boolean().optional().describe('Enable the control API (default true)'),
+      apiAddress: z.string().min(1).max(255).optional().describe('Control API host:port (default 127.0.0.1:9997)'),
+      rtspAddress: z.string().min(1).max(255).optional().describe('RTSP listen address (default :8554)'),
+      rtspTransports: z.array(z.enum(['udp', 'multicast', 'tcp'])).min(1).max(3).optional(),
+      paths: z.array(ConfigPathSchema).min(1).max(20),
+      overwrite: z.boolean().optional().describe('Allow replacing an existing file; the old file is kept as .bak'),
+      dryRun: z.boolean().optional().describe('Only render and validate; do not write anything'),
+      timeoutSec: TimeoutSchema,
+    }),
+    output: z.object({
+      ok: z.boolean(),
+      dryRun: z.boolean(),
+      fileName: z.string(),
+      path: z.string(),
+      targetExists: z.boolean(),
+      created: z.boolean(),
+      overwritten: z.boolean(),
+      backupPath: z.string().nullable(),
+      bytes: z.number().int(),
+      validationMs: z.number().int(),
+      yaml: z.string(),
+      summary: z.string(),
+    }),
+    expose: { mcp: false, web: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    render: (output) => {
+      const lines = [
+        output.summary,
+        `target: ${output.path}`,
+        output.dryRun ? 'dry run: no file was written' : `written: ${output.bytes} bytes`,
+      ]
+      if (output.backupPath !== null) lines.push(`backup: ${output.backupPath}`)
+      lines.push(`start with: mediamtx ${JSON.stringify(output.path)}`)
+      return lines.join('\n')
+    },
+    async handler(input, ctx) {
+      const timeoutSec = input.timeoutSec ?? 10
+      return writeConfigFile(input, {
+        configDir: resolveConfigDir(options.configDir),
+        validate: (configPath) => cli.run([`--validate-conf=${configPath}`], timeoutSec, ctx.signal),
+      })
+    },
+  })
+
+  const stopPath = defineCommand({
+    name: 'mediamtx_stop_path',
+    title: 'Stop a MediaMTX stream (panel only)',
+    description:
+      'Panel-only control that disconnects MediaMTX from the source of one path: it snapshots the runtime path config ' +
+      '(GET v3/config/paths/get), keeps it in server memory and then deletes the path (DELETE v3/config/paths/delete). ' +
+      'Recording of that path stops as a consequence. The snapshot contains the raw source and never leaves the server; ' +
+      'the response only reports the path name and whether resume is available. Runtime changes disappear when MediaMTX restarts.',
+    input: z.object({
+      name: z.string().min(1).max(256).describe('Path name, for example cam1'),
+      apiAddress: ApiAddressSchema,
+      timeoutSec: TimeoutSchema,
+    }),
+    output: z.object({
+      ok: z.boolean(),
+      name: z.string(),
+      apiAddress: z.string(),
+      stopped: z.boolean(),
+      resumeAvailable: z.boolean(),
+      record: z.boolean(),
+      durationMs: z.number().int(),
+      summary: z.string(),
+    }),
+    expose: { mcp: false, web: true },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+    render: (output) => output.summary,
+    async handler(input, ctx) {
+      const name = input.name.trim()
+      if (name === '') {
+        throw new ToolboxError('invalid-parameter', 'name must not be empty', { field: 'name' })
+      }
+      const apiAddress = normalizeApiAddress(input.apiAddress)
+      const key = stoppedKey(apiAddress, name)
+      let config: Record<string, unknown>
+      try {
+        const snapshot = await api.get(`v3/config/paths/get/${encodeURIComponent(name)}`, {
+          apiAddress,
+          timeoutSec: input.timeoutSec,
+          signal: ctx.signal,
+        })
+        config = asRecord(snapshot.data, `path config ${JSON.stringify(name)}`)
+      } catch (error) {
+        if (error instanceof ToolboxError && error.code === 'not-found') {
+          throw new ToolboxError(
+            'not-found',
+            `path ${JSON.stringify(name)} is not configured on ${apiAddress}; nothing to stop`,
+            {
+              field: 'name',
+              hint: 'refresh the path list; runtime paths disappear from the config API after a stop',
+            },
+          )
+        }
+        throw error
+      }
+      stoppedPaths.set(key, { config, stoppedAt: new Date().toISOString() })
+      let response
+      try {
+        response = await api.delete(`v3/config/paths/delete/${encodeURIComponent(name)}`, {
+          apiAddress,
+          timeoutSec: input.timeoutSec,
+          signal: ctx.signal,
+        })
+      } catch (error) {
+        stoppedPaths.delete(key)
+        throw error
+      }
+      const record = config.record === true
+      return {
+        ok: true,
+        name,
+        apiAddress,
+        stopped: true,
+        resumeAvailable: true,
+        record,
+        durationMs: response.durationMs,
+        summary:
+          `path ${name} stopped on ${apiAddress} (source disconnected` +
+          `${record ? ', recording stopped' : ''}); resume is available until MediaMTX restarts`,
+      }
+    },
+  })
+
+  const resumePath = defineCommand({
+    name: 'mediamtx_resume_path',
+    title: 'Resume a stopped MediaMTX stream (panel only)',
+    description:
+      'Panel-only control that re-adds a path previously stopped by mediamtx_stop_path, using the snapshot kept in server memory ' +
+      '(POST v3/config/paths/add). The raw source in the snapshot is never returned. If the path is still configured the call is a no-op; ' +
+      'if no snapshot exists (for example after a MediaMTX restart) it fails with not-found and asks for a restart instead.',
+    input: z.object({
+      name: z.string().min(1).max(256).describe('Path name, for example cam1'),
+      apiAddress: ApiAddressSchema,
+      timeoutSec: TimeoutSchema,
+    }),
+    output: z.object({
+      ok: z.boolean(),
+      name: z.string(),
+      apiAddress: z.string(),
+      resumed: z.boolean(),
+      record: z.boolean(),
+      durationMs: z.number().int(),
+      summary: z.string(),
+    }),
+    expose: { mcp: false, web: true },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    render: (output) => output.summary,
+    async handler(input, ctx) {
+      const name = input.name.trim()
+      if (name === '') {
+        throw new ToolboxError('invalid-parameter', 'name must not be empty', { field: 'name' })
+      }
+      const apiAddress = normalizeApiAddress(input.apiAddress)
+      const key = stoppedKey(apiAddress, name)
+      const cached = stoppedPaths.get(key)
+      if (cached === undefined) {
+        let durationMs = 0
+        try {
+          const probe = await api.get(`v3/config/paths/get/${encodeURIComponent(name)}`, {
+            apiAddress,
+            timeoutSec: input.timeoutSec,
+            signal: ctx.signal,
+          })
+          durationMs = probe.durationMs
+        } catch (error) {
+          if (error instanceof ToolboxError && error.code === 'not-found') {
+            throw new ToolboxError(
+              'not-found',
+              `path ${JSON.stringify(name)} is not configured and no stopped snapshot is cached on ${apiAddress}`,
+              {
+                field: 'name',
+                hint:
+                  'only paths stopped from this panel in this MediaMTX run can be resumed; ' +
+                  'restart MediaMTX to restore paths defined in its configuration file',
+              },
+            )
+          }
+          throw error
+        }
+        return {
+          ok: true,
+          name,
+          apiAddress,
+          resumed: false,
+          record: false,
+          durationMs,
+          summary: `path ${name} is already configured on ${apiAddress}; nothing to resume`,
+        }
+      }
+      const response = await api.post(`v3/config/paths/add/${encodeURIComponent(name)}`, {
+        apiAddress,
+        timeoutSec: input.timeoutSec,
+        signal: ctx.signal,
+        body: cached.config,
+      })
+      stoppedPaths.delete(key)
+      const record = cached.config.record === true
+      return {
+        ok: true,
+        name,
+        apiAddress,
+        resumed: true,
+        record,
+        durationMs: response.durationMs,
+        summary: `path ${name} resumed on ${apiAddress}${record ? ' with recording' : ''}`,
+      }
+    },
+  })
+
   return {
-    commands: [version, help, validateConfig, listPaths, getPath, listRecordings, getGlobalConfig, listPathConfigs],
+    commands: [
+      version,
+      help,
+      validateConfig,
+      listPaths,
+      getPath,
+      listRecordings,
+      getGlobalConfig,
+      listPathConfigs,
+      writeConfig,
+      stopPath,
+      resumePath,
+    ],
     cli,
     api,
   }

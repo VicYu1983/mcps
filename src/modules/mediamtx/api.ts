@@ -1,9 +1,10 @@
 /**
- * MediaMTX Control API 的唯讀 GET 封裝。
+ * MediaMTX Control API 的 HTTP 封裝。
  *
- * 只允許 http GET：不送 POST / PATCH / DELETE，所以路徑、設定與錄影都只會
- * 被讀取，不會被改動。三個不可省的細節：
- *   1. api_address 只收 host:port，含協定或路徑一律拒絕（避免被拼成任意 URL）。
+ * 掛在 MCP 上的工具全部只送 GET；唯一會改動執行期狀態的是面板限定的
+ * 停止／恢復串流（DELETE／POST v3/config/paths/*，見 commands.ts）。
+ * 三個不可省的細節：
+ *   1. apiAddress 只收 host:port，含協定或路徑一律拒絕（避免被拼成任意 URL）。
  *   2. 逾時、回應大小、JSON 解析都有上限；連不上要和「API 回傳壞掉」分開回報。
  *   3. 來源 URL 可能夾帶攝影機帳密，回傳前一律遮蔽。
  */
@@ -23,6 +24,9 @@ export interface MediamtxFetcherResponse {
 
 export interface MediamtxFetchInit {
   signal: AbortSignal
+  method?: string
+  headers?: Record<string, string>
+  body?: string
 }
 
 /** 可注入的 HTTP 客戶端：測試用本地假 API，不必開真的 MediaMTX。 */
@@ -37,6 +41,11 @@ export interface MediamtxGetOptions {
   apiAddress?: string | undefined
   timeoutSec?: number | undefined
   signal?: AbortSignal | undefined
+}
+
+export interface MediamtxRequestOptions extends MediamtxGetOptions {
+  /** 序列化成 JSON 送出；只有 POST 會用到。 */
+  body?: unknown
 }
 
 export interface MediamtxApiResult {
@@ -106,6 +115,22 @@ export class MediamtxApi {
   }
 
   async get(endpoint: string, options: MediamtxGetOptions = {}): Promise<MediamtxApiResult> {
+    return this.request('GET', endpoint, options)
+  }
+
+  async post(endpoint: string, options: MediamtxRequestOptions = {}): Promise<MediamtxApiResult> {
+    return this.request('POST', endpoint, options)
+  }
+
+  async delete(endpoint: string, options: MediamtxGetOptions = {}): Promise<MediamtxApiResult> {
+    return this.request('DELETE', endpoint, options)
+  }
+
+  async request(
+    method: 'GET' | 'POST' | 'DELETE',
+    endpoint: string,
+    options: MediamtxRequestOptions = {},
+  ): Promise<MediamtxApiResult> {
     const apiAddress = normalizeApiAddress(options.apiAddress)
     const timeoutSec = clampTimeout(options.timeoutSec, this.#maxTimeoutSec)
     const url = `http://${apiAddress}/${endpoint.replace(/^\/+/, '')}`
@@ -120,9 +145,16 @@ export class MediamtxApi {
     options.signal?.addEventListener('abort', onAbort, { once: true })
     const startedAt = Date.now()
 
+    const init: MediamtxFetchInit = { signal: controller.signal }
+    if (method !== 'GET') init.method = method
+    if (options.body !== undefined) {
+      init.headers = { 'content-type': 'application/json' }
+      init.body = JSON.stringify(options.body)
+    }
+
     let response: MediamtxFetcherResponse
     try {
-      response = await this.#fetcher(url, { signal: controller.signal })
+      response = await this.#fetcher(url, init)
     } catch (error) {
       if (timedOut) {
         throw new ToolboxError('timeout', `MediaMTX API did not answer within ${timeoutSec} s`, {
@@ -147,15 +179,24 @@ export class MediamtxApi {
 
     if (!response.ok) {
       const status = response.status
-      if (status === 404) {
-        throw new ToolboxError('not-found', `MediaMTX API returned HTTP 404 for ${endpoint}`, { details: { url } })
+      let detail = ''
+      try {
+        detail = redactCredentials((await response.text()).trim()).slice(0, 300)
+      } catch {
+        /* 錯誤內容讀不到就只保留狀態碼 */
       }
-      if (status === 401 || status === 403) {
-        throw new ToolboxError('unauthorized', `MediaMTX API rejected the request with HTTP ${status}`, {
+      const suffix = detail === '' ? '' : `: ${detail}`
+      if (status === 404) {
+        throw new ToolboxError('not-found', `MediaMTX API returned HTTP 404 for ${endpoint}${suffix}`, {
           details: { url },
         })
       }
-      throw new ToolboxError('protocol-error', `MediaMTX API returned HTTP ${status}`, { details: { url } })
+      if (status === 401 || status === 403) {
+        throw new ToolboxError('unauthorized', `MediaMTX API rejected the request with HTTP ${status}${suffix}`, {
+          details: { url },
+        })
+      }
+      throw new ToolboxError('protocol-error', `MediaMTX API returned HTTP ${status}${suffix}`, { details: { url } })
     }
 
     let text: string
