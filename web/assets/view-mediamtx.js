@@ -582,6 +582,167 @@ export function createMediamtxView({ setStatus }) {
     ),
   );
 
+  // ---- 錄影回放（直接掃本機錄影目錄，不靠 Control API 的錄影清單）
+  const recPathSelect = h('select', { class: 'input', id: 'mtx-rec-path' });
+  recPathSelect.append(h('option', { value: '' }, '全部路徑'));
+  if (saved.recPath) recPathSelect.append(h('option', { value: saved.recPath }, saved.recPath));
+  recPathSelect.value = saved.recPath ?? '';
+  const recScanButton = h('button', { class: 'btn btn-primary', type: 'button' }, '掃描錄影');
+  const recState = h('span', { class: 'result-target empty' }, '尚未掃描');
+  const recMeta = h('span', { class: 'field-hint' }, '');
+  const recTbody = h('tbody', {});
+  const recTable = h(
+    'table',
+    { class: 'result', hidden: '' },
+    h('thead', {}, h('tr', {}, ['路徑', '開始時間', '長度', '大小', '操作'].map((head) => h('th', {}, head)))),
+    recTbody,
+  );
+  const recEmpty = h(
+    'div',
+    { class: 'mtx-preview-empty' },
+    h('strong', {}, '尚未掃描錄影'),
+    h('span', {}, '按「掃描錄影」列出 recordings 目錄裡的 .mp4 片段；選一片後直接在此播放或下載。'),
+  );
+  const recVideo = h('video', {
+    class: 'mtx-rec-video',
+    controls: '',
+    preload: 'metadata',
+    playsinline: '',
+    hidden: '',
+  });
+  const recTitle = h('div', { class: 'mtx-rec-title', hidden: '' }, '');
+  const recDownload = h('a', { class: 'btn btn-ghost', href: '#', download: '', hidden: '' }, '下載此片段');
+  const recPlayState = h('span', { class: 'field-hint' }, '');
+  const recCardBody = h(
+    'div',
+    { class: 'card-body' },
+    h('div', { class: 'grid-form' }, field('路徑名稱', recPathSelect, '只列該路徑的目錄；選「全部路徑」會掃整個錄影根目錄')),
+    h('div', { class: 'form-actions' }, recScanButton, h('span', { class: 'form-actions-spacer' }), recState),
+    h('div', { class: 'table-wrap mtx-rec-list' }, recEmpty, recTable),
+    recMeta,
+    h('div', { class: 'mtx-rec-stage' }, recTitle, recVideo, h('div', { class: 'form-actions' }, recDownload, recPlayState)),
+    h(
+      'p',
+      { class: 'field-hint mtx-preview-note' },
+      '清單直接掃硬碟上的錄影檔，所以路徑被停止或改名後，舊片段一樣看得到；' +
+        '播放走面板自己的 /media/recordings 端點（支援 Range，可拖放進度條），只在錄影目錄內讀檔。',
+    ),
+  );
+
+  let recBusy = false;
+  let recItems = [];
+
+  function recStartTime(item) {
+    if (typeof item.start !== 'string' || item.start === '') return item.fileName;
+    const date = new Date(item.start);
+    if (Number.isNaN(date.getTime())) return item.start;
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
+  function renderRecPaths() {
+    const chosen = recPathSelect.value;
+    const names = [...new Set(recItems.map((item) => item.pathName))].sort();
+    clear(recPathSelect);
+    recPathSelect.append(h('option', { value: '' }, '全部路徑'));
+    for (const name of names) recPathSelect.append(h('option', { value: name }, name));
+    if (chosen && !names.includes(chosen)) recPathSelect.append(h('option', { value: chosen }, chosen));
+    recPathSelect.value = chosen;
+  }
+
+  function playSegment(item) {
+    recVideo.src = item.urlPath;
+    recVideo.hidden = false;
+    recTitle.hidden = false;
+    recTitle.textContent = `${item.pathName} · ${recStartTime(item)}`;
+    recDownload.href = item.urlPath;
+    recDownload.setAttribute('download', item.fileName);
+    recDownload.hidden = false;
+    recPlayState.textContent = '載入中…';
+    void recVideo.play().catch(() => {
+      recPlayState.textContent = '已選取，按播放鍵開始';
+    });
+    recVideo.addEventListener(
+      'loadedmetadata',
+      () => {
+        const total = Number.isFinite(recVideo.duration) ? formatDuration(recVideo.duration * 1000) : '未知';
+        recPlayState.textContent = `長度 ${total} · ${bytes(item.bytes)}`;
+      },
+      { once: true },
+    );
+    recVideo.addEventListener(
+      'error',
+      () => {
+        recPlayState.textContent = '播放器無法讀這個片段（可能還在錄或不是瀏覽器可解的編碼）';
+      },
+      { once: true },
+    );
+  }
+
+  function renderRecTable() {
+    clear(recTbody);
+    if (recItems.length === 0) {
+      recTable.hidden = true;
+      recEmpty.hidden = false;
+      return;
+    }
+    recTable.hidden = false;
+    recEmpty.hidden = true;
+    for (const item of recItems) {
+      const playButton = h('button', { class: 'btn btn-ghost btn-sm', type: 'button' }, '播放');
+      playButton.addEventListener('click', () => playSegment(item));
+      const download = h(
+        'a',
+        { class: 'btn btn-ghost btn-sm', href: item.urlPath, download: item.fileName },
+        '下載',
+      );
+      recTbody.append(
+        h(
+          'tr',
+          {},
+          h('td', { class: 'mono' }, item.pathName),
+          h('td', { class: 'mono' }, recStartTime(item)),
+          h('td', { class: 'mono' }, item.durationSec === null ? '進行中/未知' : seconds(item.durationSec)),
+          h('td', { class: 'mono' }, bytes(item.bytes)),
+          h('td', {}, playButton, download),
+        ),
+      );
+    }
+  }
+
+  async function scanRecordings() {
+    if (recBusy) return;
+    recBusy = true;
+    recScanButton.disabled = true;
+    recState.className = 'result-target empty';
+    recState.textContent = '掃描中…';
+    try {
+      const chosen = recPathSelect.value;
+      const { result } = await invokeCommand('mediamtx_list_recording_files', chosen ? { pathName: chosen } : {});
+      recItems = Array.isArray(result.items) ? result.items : [];
+      renderRecPaths();
+      renderRecTable();
+      recState.className = 'result-target';
+      recState.textContent = result.exists ? `${recItems.length} 片` : '目錄不存在';
+      recMeta.textContent = result.exists
+        ? `錄影根目錄 ${result.root} · 共 ${bytes(result.bytesTotal)}`
+        : `找不到錄影目錄：${result.root}（可用環境變數 MEDIAMTX_RECORDINGS_DIR 指定）`;
+      setStatus('idle', result.summary);
+      persist();
+    } catch (error) {
+      reportError(error, recState, {});
+    } finally {
+      recBusy = false;
+      recScanButton.disabled = false;
+    }
+  }
+
+  recScanButton.addEventListener('click', () => void scanRecordings());
+  recPathSelect.addEventListener('change', () => {
+    persist();
+    void scanRecordings();
+  });
+
   // ---- 結果
   const resultTitle = h('h2', {}, '查詢結果');
   const countTag = h('span', { class: 'live-tag' }, '');
@@ -621,6 +782,12 @@ export function createMediamtxView({ setStatus }) {
       h('header', { class: 'card-head' }, h('h2', {}, '串流預覽'), h('span', { class: 'live-tag' }, 'iframe')),
       previewForm,
     ),
+    h(
+      'section',
+      { class: 'card' },
+      h('header', { class: 'card-head' }, h('h2', {}, '錄影回放'), h('span', { class: 'live-tag' }, '本機檔案')),
+      recCardBody,
+    ),
     resultCard,
     outputCard.element,
   );
@@ -638,6 +805,7 @@ export function createMediamtxView({ setStatus }) {
           name: nameInput.value,
           webRtcAddress: previewAddressInput.value.trim(),
           previewPath: previewPathSelect.value.trim(),
+          recPath: recPathSelect.value.trim(),
         }),
       );
     } catch {
@@ -1078,6 +1246,7 @@ export function createMediamtxView({ setStatus }) {
       setStatus('idle', '就緒', 'mediamtx');
       await checkVersion({ silent: true });
       void refreshPreviewPaths({ silent: true });
+      if (recItems.length === 0) void scanRecordings();
     },
   };
 }

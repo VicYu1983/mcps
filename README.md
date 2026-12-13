@@ -2,7 +2,7 @@
 
 MCP + Web 同构工具箱。**一份命令核心，同时驱动 MCP server 与 Web API**，两者永远一致。
 
-当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）、`mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询，8 个 MCP 工具，外加面板限定的设定产生器、停止／恢复串流与内建 WebRTC 播放页的 iframe 预览）与 `bacnet`（包装 bacnet-stack 唯讀 CLI：Who-Is／ReadProperty／EPICS，5 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。侧栏另有中央「使用教學」页：八个模块各有概觀、前置条件、面板逐步操作、MCP 范例、排错与安全界限，每個面板顶栏的「教學」按钮可直接跳到对应章节。
+当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）、`mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询＋扫描本机录像档，9 个 MCP 工具，外加面板限定的设定产生器、停止／恢复串流、内建 WebRTC 播放页的 iframe 预览与支援 Range 的录像回放）与 `bacnet`（包装 bacnet-stack 唯讀 CLI：Who-Is／ReadProperty／EPICS，5 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。侧栏另有中央「使用教學」页：八个模块各有概觀、前置条件、面板逐步操作、MCP 范例、排错与安全界限，每個面板顶栏的「教學」按钮可直接跳到对应章节。
 
 ## 为什么长这样
 
@@ -172,6 +172,7 @@ MCP 客户端配置（Claude Desktop / Cursor 等）：
 | `mediamtx_list_paths` | 只读 | GET `/v3/paths/list`：名称、ready、来源、读者数、已接收位元组 |
 | `mediamtx_get_path` | 只读 | GET `/v3/paths/get/<name>`：单一路径的即时状态 |
 | `mediamtx_list_recordings` | 只读 | GET `/v3/recordings/list`：每条路径的录影分段 |
+| `mediamtx_list_recording_files` | 只读 | 扫本机 `recordings/` 目录：文件名、起始时间、推算长度、大小与可播放的 `urlPath`；不依赖 MediaMTX 是否在跑 |
 | `mediamtx_get_global_config` | 只读 | GET `/v3/config/global/get`：当前生效的全域设定 |
 | `mediamtx_list_path_configs` | 只读 | GET `/v3/config/paths/list`：设定档里的路径定义 |
 | `mediamtx_write_config` | **只给 Web** | 结构字段产生 YAML，只写 `data/mediamtx`（或 `MEDIAMTX_CONFIG_DIR`）；写入前验证、旧档保留 `.bak`、预设不覆写 |
@@ -230,7 +231,7 @@ npm test            # 121 个用例，13 个文件
 | `tests/mqttx.test.ts` | CLI 包装：参数、超时语义、失败映射、密码不外泄；有 vendor 执行档时跑 `--version` 冒烟 |
 | `tests/fd.test.ts` | 注册、旗标映射、NUL 输出解析、截断、无效路径／副档名、逾时与失败映射 |
 | `tests/mbpoll.test.ts` | 注册、TCP／RTU 旗标、输出解析、host／装置／数量验证、失败映射 |
-| `tests/mediamtx.test.ts` | 注册、CLI 参数、设定档验证、产生器路径防护／验证／备份／覆写、停止／恢复快照与失败回滚、API URL 与错误映射、帐密遮蔽、真实本机 HTTP 假 API |
+| `tests/mediamtx.test.ts` | 注册、CLI 参数、设定档验证、产生器路径防护／验证／备份／覆写、停止／恢复快照与失败回滚、录像目录扫描与档案白名单、`/media/recordings` 的 Range／HEAD／穿越防护、API URL 与错误映射、帐密遮蔽、真实本机 HTTP 假 API |
 | `tests/addressbook.test.ts` | 內建種子、搜尋分頁、CRUD、merge／replace／dryRun、上限、`.bak` 與來源切換 |
 | `tests/bacnet.test.ts` | 注册、Who-Is／ReadProperty／EPICS 参数、EPICS 截断、验证与错误映射 |
 | `tests/transport.test.ts` | 真实 HTTP 端点、404、DNS rebinding（需裸 http 才能伪造 Host）、真实 stdio 子进程 |
@@ -288,7 +289,9 @@ npm test            # 121 个用例，13 个文件
 - **設定產生器只給面板**：`mediamtx_write_config` 不掛 MCP，Agent 看不到；它只接受結構化欄位（日誌等級、API／RTSP 位址、傳輸方式、paths），不接收任意 YAML。檔名只能是單純的 `.yml`／`.yaml`，寫入位置固定在受管目錄 `data/mediamtx`（可用 `MEDIAMTX_CONFIG_DIR` 覆寫），不能帶路徑或跳出目錄。
 - **先驗證再替換**：產生器先在受管目錄寫暫存檔，跑 `--validate-conf`；通過才 rename 到目標。既有檔預設拒絕，明確帶 `overwrite` 才替換，並先把舊檔複製成 `.bak`；驗證失敗不留下目標檔或暫存檔。
 - **停止／恢復只給面板**：`mediamtx_stop_path`／`mediamtx_resume_path` 不掛 MCP。停止時先 GET 路徑設定快照（含原始來源，只存伺服器記憶體、絕不回傳），再 DELETE 執行期路徑——MediaMTX 斷開來源，該路徑的錄影也停；恢復把快照原樣 POST 回 `v3/config/paths/add`。兩者只影響本次 MediaMTX 執行，重啟後以設定檔為準；刪除失敗時會丟棄剛存的快照，避免恢復時接回半套狀態。
-- **面板一次畫五塊**：CLI 自檢、設定檔驗證、設定產生器、唯讀查詢、串流預覽；查詢結果依端點渲染成表格（paths／recordings／path configs）或 JSON（單一路徑／全域設定）。
+- **回放走磁碟掃描，不走 API**：MediaMTX v1.22.1 沒有 `readRecordings`，`GET /v3/recordings/list` 也只列「目前仍設定中且開著錄影」的路徑——路徑被停止或改名後，檔還在硬碟卻查不到。因此 `mediamtx_list_recording_files` 直接掃 `recordings/`（可用 `MEDIAMTX_RECORDINGS_DIR` 覆寫），只認 MediaMTX 預設檔名範本 `%Y-%m-%d_%H-%M-%S-%f_%z`，解析不出時間的檔案一律略過；長度用同一路徑下一片的起點推算，最新一片（可能還在錄）為 `null`。
+- **媒體端點只開一個口子**：`GET／HEAD /media/recordings/<path>/<file>.mp4` 由面板自己服務，支援 `Range`（206／416／`Accept-Ranges`）讓 `<video>` 能拖進度。檔案路徑必須經 `resolveRecordingFile`：目錄名與檔名都要符合白名單、解析後仍需在錄影根目錄內，並用 `realpath` 檢查擋下符號連結與目錄穿越；不提供列目錄，也不服務錄影以外的任何檔案。沒設定錄影目錄時這個路由完全不掛。
+- **面板一次畫六塊**：CLI 自檢、設定檔驗證、設定產生器、唯讀查詢、串流預覽、錄影回放；查詢結果依端點渲染成表格（paths／recordings／path configs）或 JSON（單一路徑／全域設定）。
 - **預覽是 iframe，不是播放器實作**：面板用 iframe 嵌入 MediaMTX 內建的 WebRTC 播放頁（預設 `http://127.0.0.1:8889/<path>/`），自己不轉碼、不代理、不錄製；影像能力完全取決於 MediaMTX 的 `webrtc` 設定與該路徑是否 ready。
 - **WebRTC 不收 B-frame**：MediaMTX 的 WebRTC 播放不支援含 B-frame 的 H.264，Wowza 公開測試流即屬此類，預覽會黑畫面並在日誌寫明；實際攝影機多為 baseline／main profile 可正常播放，HLS（`:8888`）不受此限。面板與教學頁都標註了這點。
 - **公開測試串流預填兩條**：設定產生器的路徑列預填 `ucsd-plaza`、`vaison-romaine`；兩條都是 Axis 攝影機的 baseline H.264，2026-12-13 以 MediaMTX v1.22.1 實測 ready，WebRTC 預覽可播。公開流可能隨時失效，用不到就按「移除」。

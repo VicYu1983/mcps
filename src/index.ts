@@ -90,6 +90,7 @@ async function main(): Promise<void> {
     serverInfo: SERVER_INFO,
     stdio: !httpOnly,
     http: withHttp ? { port, path: '/mcp' } : false,
+    recordingsDir: modules.mediamtx.recordingsDir,
     log,
   })
 

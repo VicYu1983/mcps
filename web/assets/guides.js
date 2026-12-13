@@ -625,13 +625,14 @@ export const GUIDES = {
     icon: 'MTX',
     prefix: 'mediamtx_',
     title: 'MediaMTX 監看',
-    tagline: '唯讀查詢，外加面板限定的設定產生器與停止／恢復',
+    tagline: '唯讀查詢與錄影回放，外加面板限定的設定產生器與停止／恢復',
     overview:
       '包裝 MediaMTX CLI 與 Control API：檢查版本、驗證設定檔、列出串流路徑、單一路徑狀態、錄影清單、' +
-      '全域設定與路徑設定。八個 MCP 工具全部唯讀，API 類只送 HTTP GET。' +
+      '全域設定與路徑設定。九個 MCP 工具全部唯讀，API 類只送 HTTP GET。' +
       '面板另有 mediamtx_write_config：只把結構化欄位產生為 YAML，寫入受管目錄，寫入前一定先驗證；' +
       'mediamtx_stop_path／mediamtx_resume_path：停止時先快照路徑設定再刪除執行期路徑，恢復時把快照 POST 回去；' +
-      '以及用 iframe 嵌入 MediaMTX 內建 WebRTC 播放頁的「串流預覽」卡片。' +
+      '「串流預覽」卡片用 iframe 嵌入 MediaMTX 內建 WebRTC 播放頁，' +
+      '「錄影回放」卡片掃本機錄影目錄列出片段，經面板支援 Range 的 /media/recordings 端點直接播放或下載。' +
       'API 回傳的來源 URL 帳密一律遮蔽成 ***:***@；停止時的快照只留在伺服器記憶體，不會回傳。',
     prerequisites: [
       'CLI 類工具需要 mediamtx 執行檔，可用 MEDIAMTX_BIN 指定；API 類工具不需要執行檔。',
@@ -640,6 +641,7 @@ export const GUIDES = {
       '設定檔驗證只接受 .yml／.yaml，且只讀檔、不啟動 server。',
       '設定產生器需要可執行的 mediamtx，才能用 --validate-conf 驗證暫存檔；寫入位置預設 data/mediamtx，可用 MEDIAMTX_CONFIG_DIR 覆寫。',
       '串流預覽需要 MediaMTX 的 webrtc 有開（預設 :8889）；iframe 直接載入 MediaMTX 的播放頁，面板不經手影像。',
+      '錄影回放讀的是面板所在機器的錄影目錄（預設工作目錄下的 recordings/，可用 MEDIAMTX_RECORDINGS_DIR 覆寫），與 MediaMTX 是否在跑無關。',
       'JSON 輸出在 render 階段上限 20000 字元；完整資料仍在 structuredContent。',
     ],
     steps: [
@@ -664,8 +666,12 @@ export const GUIDES = {
         body: '選好路徑後按「停止串流」（會先跳確認）：面板先向 Control API 取得該路徑的設定快照，存在伺服器記憶體，再刪除執行期路徑——MediaMTX 會斷開對來源的連線，錄影也跟著停止。「恢復串流」把快照原樣 POST 回去，路徑重新拉流。兩者都只影響本次 MediaMTX 執行：重啟後以設定檔為準（設定檔有定義的路徑會自動回來）；重啟後按「恢復串流」會提示沒有快照。快照含原始來源帳密，只留在伺服器端，輸出與畫面都不會顯示。',
       },
       {
+        title: '回放錄影',
+        body: '「錄影回放」卡片直接掃本機的 recordings 目錄（預設工作目錄下的 recordings/，可用環境變數 MEDIAMTX_RECORDINGS_DIR 改），列出每片 MP4 的開始時間、推算長度與檔案大小，按「播放」就在卡片內播放、可按「下載」存檔。檔案走面板自己的 /media/recordings/<路徑>/<檔案> 端點，支援 HTTP Range，所以進度條可以拖；這個端點只讀錄影目錄以內、符合 MediaMTX 檔名規則的 .mp4，目錄外的路徑一律 404，也不提供列出目錄以外的檔案。因為是掃硬碟，路徑被停止或改名後，舊片段仍然看得到。',
+      },
+      {
         title: '錄影與設定',
-        body: 'list_recordings 顯示各 path 的錄影片段；get_global_config 與 list_path_configs 顯示目前生效的設定。來源帳密會被遮蔽。',
+        body: 'list_recordings 顯示 MediaMTX 目前還認得的錄影片段（路徑已停止或改名後就查不到，改用书「錄影回放」的磁碟掃描）；get_global_config 與 list_path_configs 顯示目前生效的設定。來源帳密會被遮蔽。',
       },
     ],
     examples: [
@@ -683,6 +689,11 @@ export const GUIDES = {
         tool: 'mediamtx_list_paths',
         note: '查詢執行中實例的所有串流路徑',
         input: { apiAddress: '127.0.0.1:9997', timeoutSec: 10 },
+      },
+      {
+        tool: 'mediamtx_list_recording_files',
+        note: '掃本機錄影目錄，拿可播放的片段清單',
+        input: { pathName: 'cam1', limit: 50 },
       },
       {
         tool: 'mediamtx_get_path',
@@ -716,6 +727,14 @@ export const GUIDES = {
         fix: '先確認 MediaMTX 執行中且 webrtc: true（預設 :8889）、位址與路徑名稱正確、該路徑 ready。若 MediaMTX 日誌出現「WebRTC doesn\'t support H264 streams with B-frames」，代表來源含 B-frame，WebRTC 無法播放（Wowza 公開測試流即屬此類）；改用 baseline／main profile 的攝影機，或以 HLS（:8888）收看。遠端瀏覽時 127.0.0.1 要換成 MediaMTX 實際可達的位址，並確認 webrtcAddress 不是只綁 loopback。',
       },
       {
+        symptom: '錄影回放列不出片段',
+        fix: '面板掃的是伺服器本機的錄影目錄，不是 MediaMTX 的記憶體狀態。確認 recordPath 落在這個目錄（預設工作目錄下的 recordings/，可用 MEDIAMTX_RECORDINGS_DIR 改）、子目錄名就是路徑名稱、檔名符合 MediaMTX 預設範本；自訂 recordPath 範本導致檔名不同時會被略過。顯示「目錄不存在」表示根目錄不對。',
+      },
+      {
+        symptom: '按下播放沒有畫面',
+        fix: '播放端點只服務錄影目錄內、檔名符合範本的 .mp4；還在錄的片段可能尚未寫入可播放的 moov。先按「掃描錄影」重新整理，或改用「下載」把檔案存下來用播放器開，確認該檔本身可播。',
+      },
+      {
         symptom: '寫入時說目標已存在',
         fix: '預設不覆寫任何既有檔。確認要替換後勾選「允許覆寫」；舊檔會保留成同名 .bak。',
       },
@@ -725,7 +744,8 @@ export const GUIDES = {
       },
     ],
     safety: [
-      '八個 MCP 工具全部唯讀：API 呼叫都是 GET，不會新增、修改或刪除路徑與設定。',
+      '九個 MCP 工具全部唯讀：API 呼叫都是 GET，錄影回放只掃目錄與讀檔案，不會新增、修改或刪除路徑、設定與錄影檔。',
+      '媒體端點只服務錄影根目錄以內、檔名符合 MediaMTX 範本的 .mp4，並用 realpath 檢查擋下目錄穿越與符號連結；不提供列目錄，也不提供錄影以外的檔案。',
       '設定產生器只在面板出現（Agent 看不到），且只寫入受管目錄；檔名不能帶路徑，不能寫到任意位置。',
       '寫入前一定先跑 --validate-conf；既有檔需明確勾選覆寫才會替換，並保留 .bak。',
       '帳密會被遮蔽，但輸出與 YAML 預覽仍可能包含串流位址；分享前先確認。',

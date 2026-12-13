@@ -1,13 +1,14 @@
 /**
  * mediamtx 模組：命令定義。
  *
- * 八個唯讀工具，與 2026-12-11 的預覽版對齊：
+ * 九個唯讀工具，與 2026-12-11 的預覽版對齊：
  *   mediamtx_version              回傳 CLI 版本，不需 server 在跑
  *   mediamtx_help                 回傳 CLI --help，不需 server 在跑
  *   mediamtx_validate_config      驗證 .yml／.yaml 設定檔，不啟動 server
  *   mediamtx_list_paths           讀取所有串流路徑的即時狀態
  *   mediamtx_get_path             讀取單一路徑的即時狀態
  *   mediamtx_list_recordings      讀取錄影清單
+ *   mediamtx_list_recording_files 掃本機錄影目錄，列出硬碟上的片段（回放用）
  *   mediamtx_get_global_config    讀取目前生效的全域設定
  *   mediamtx_list_path_configs    讀取設定檔中的路徑設定
  *
@@ -35,6 +36,12 @@ import {
 } from './api.js'
 import { MediamtxCli, type MediamtxCliOptions, type MediamtxRunResult } from './cli.js'
 import { resolveConfigDir, writeConfigFile } from './config-writer.js'
+import {
+  MEDIA_URL_PREFIX,
+  resolveRecordingsDir,
+  scanRecordings,
+  type RecordingFile,
+} from './recordings.js'
 
 const ItemSchema = z.record(z.string(), z.unknown())
 const TimeoutSchema = z
@@ -52,6 +59,28 @@ const ApiAddressSchema = z
   .describe(`MediaMTX control API address host:port (default ${DEFAULT_API_ADDRESS})`)
 
 const MAX_JSON_RENDER = 20_000
+
+const RecordingFileSchema = z.object({
+  pathName: z.string(),
+  fileName: z.string(),
+  start: z.string().nullable(),
+  durationSec: z.number().nullable(),
+  bytes: z.number().int(),
+  modifiedAt: z.string(),
+  urlPath: z.string(),
+})
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytes / 1024
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit += 1
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`
+}
 
 const ConfigPathSchema = z.object({
   name: z.string().min(1).max(64).describe('Path name, for example cam1'),
@@ -144,17 +173,23 @@ export interface MediamtxModuleOptions {
   api?: MediamtxApiOptions
   /** 面板產生器可寫入的目錄；預設 data/mediamtx，或環境變數 MEDIAMTX_CONFIG_DIR。 */
   configDir?: string
+  /** 錄影回放讀取的目錄；預設 recordings，或環境變數 MEDIAMTX_RECORDINGS_DIR。 */
+  recordingsDir?: string
 }
 
 export interface MediamtxModule {
   commands: CommandDefinition[]
   cli: MediamtxCli
   api: MediamtxApi
+  /** 絕對路徑：web 層把這裡當成 /media/recordings 的唯一可服務根目錄。 */
+  recordingsDir: string
 }
 
 export function createMediamtxModule(options: MediamtxModuleOptions = {}): MediamtxModule {
   const cli = new MediamtxCli(options.cli)
   const api = new MediamtxApi(options.api)
+  /** 回放卡片的掃描根目錄；開模組就解析好，web 層直接拿同一個絕對路徑。 */
+  const recordingsDir = resolveRecordingsDir(options.recordingsDir)
   /** 停止時的路徑快照；含原始來源，只在記憶體、不回傳，MediaMTX 重啟後自然失效。 */
   const stoppedPaths = new Map<string, { config: Record<string, unknown>; stoppedAt: string }>()
   const stoppedKey = (apiAddress: string, name: string): string => `${apiAddress}|${name}`
@@ -398,6 +433,57 @@ export function createMediamtxModule(options: MediamtxModuleOptions = {}): Media
         durationMs: response.durationMs,
         summary: `${payload.itemCount} recording path(s) on ${response.apiAddress} in ${response.durationMs} ms`,
       }
+    },
+  })
+
+  const listRecordingFiles = defineCommand({
+    name: 'mediamtx_list_recording_files',
+    title: 'List recording files on disk',
+    description:
+      'Scan the local recordings folder for MediaMTX .mp4 segments and return file name, start time, derived duration, size and a playback URL. ' +
+      'Read-only directory scan: it also finds footage left by paths that are stopped or renamed, which the Control API recording list no longer reports. ' +
+      `Each item is served back by the panel under ${MEDIA_URL_PREFIX}/<path>/<file> with HTTP Range support.`,
+    input: z.object({
+      pathName: z
+        .string()
+        .min(1)
+        .max(64)
+        .optional()
+        .describe('Only this path name (default: every folder in the recordings root)'),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(1000)
+        .optional()
+        .describe('Maximum segments to return, newest first (default 200)'),
+    }),
+    output: z.object({
+      ok: z.boolean(),
+      root: z.string(),
+      exists: z.boolean(),
+      pathCount: z.number().int(),
+      itemCount: z.number().int(),
+      bytesTotal: z.number().int(),
+      items: z.array(RecordingFileSchema),
+      summary: z.string(),
+    }),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    render: (output) => {
+      if (output.items.length === 0) return output.summary
+      const lines = output.items.map((item) => {
+        const span = item.durationSec === null ? 'ongoing/unknown' : `${item.durationSec.toFixed(1)} s`
+        return `${item.pathName}  ${item.start ?? item.fileName}  ${span}  ${formatBytes(item.bytes)}`
+      })
+      return `${output.summary}\n\n${lines.join('\n')}`
+    },
+    async handler(input) {
+      const started = Date.now()
+      const scan = scanRecordings(recordingsDir, { pathName: input.pathName, limit: input.limit })
+      const summary = scan.exists
+        ? `${scan.items.length} segment(s) across ${scan.pathCount} path(s), ${formatBytes(scan.bytesTotal)} in ${scan.root} (${Date.now() - started} ms)`
+        : `no recordings folder at ${scan.root}`
+      return { ok: true, ...scan, itemCount: scan.items.length, summary }
     },
   })
 
@@ -717,6 +803,7 @@ export function createMediamtxModule(options: MediamtxModuleOptions = {}): Media
       listPaths,
       getPath,
       listRecordings,
+      listRecordingFiles,
       getGlobalConfig,
       listPathConfigs,
       writeConfig,
@@ -725,5 +812,6 @@ export function createMediamtxModule(options: MediamtxModuleOptions = {}): Media
     ],
     cli,
     api,
+    recordingsDir,
   }
 }

@@ -49,6 +49,8 @@ export interface StartOptions {
   log?: (message: string) => void
   /** Web 前端静态文件目录，默认 dist/web。 */
   staticDir?: string
+  /** 錄影根目錄；給了才會掛上 /media/recordings 回放端點。 */
+  recordingsDir?: string
 }
 
 export interface RunningServer {
@@ -87,6 +89,7 @@ export async function startServer(options: StartOptions): Promise<RunningServer>
             registry: options.registry,
             log,
             ...(options.staticDir ? { staticDir: options.staticDir } : {}),
+            ...(options.recordingsDir ? { recordingsDir: options.recordingsDir } : {}),
           })
 
     const httpServer = http.createServer((request, response) => {

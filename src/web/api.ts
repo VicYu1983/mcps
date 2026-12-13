@@ -5,6 +5,7 @@
  *
  *   GET  /api/commands          命令清单 + JSON Schema（前端据此渲染表单/说明）
  *   POST /api/commands/:name    调用一个命令，body 是命令的 input
+ *   GET  /media/recordings/*    录像片段回放，支持 Range（见 media.ts）
  *   GET  /                      单页前端
  *   GET  /assets/*              前端静态资源
  *
@@ -21,6 +22,8 @@ import { httpStatusFor, toToolboxError } from '../core/errors.js'
 import type { CommandRegistry } from '../core/registry.js'
 import { isExposedOn } from '../core/registry.js'
 import { callCommand } from '../mcp/adapt.js'
+import { MEDIA_URL_PREFIX } from '../modules/mediamtx/recordings.js'
+import { createMediaHandler } from './media.js'
 
 const MAX_BODY_BYTES = 256 * 1024
 
@@ -93,6 +96,8 @@ export interface WebApiOptions {
   registry: CommandRegistry
   /** 前端静态文件目录。发布形态是 dist/public，开发形态回退到源码的 web/。 */
   staticDir?: string
+  /** 錄影根目錄；給定後才開放 GET /media/recordings/...（Range 回放）。 */
+  recordingsDir?: string
   log?: (message: string) => void
 }
 
@@ -116,6 +121,10 @@ export function createWebHandler(options: WebApiOptions) {
   const { registry } = options
   const log = options.log ?? ((message: string) => process.stderr.write(`${message}\n`))
   const staticRoot = options.staticDir ?? defaultStaticDir()
+  /** 沒給錄影目錄就不掛這個路由，面板也拿不到任何檔案端點。 */
+  const media = options.recordingsDir
+    ? createMediaHandler({ recordingsDir: options.recordingsDir, log })
+    : null
 
   return async function handle(request: IncomingMessage, response: ServerResponse): Promise<boolean> {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
@@ -165,6 +174,11 @@ export function createWebHandler(options: WebApiOptions) {
     if (pathname.startsWith('/api/')) {
       sendJson(response, 404, { ok: false, error: { code: 'not-found', message: `no such endpoint ${pathname}` } })
       return true
+    }
+
+    // ---- 录像回放（只限錄影目錄，見 media.ts）
+    if (media !== null && pathname.startsWith(MEDIA_URL_PREFIX)) {
+      if (await media(request, response, pathname)) return true
     }
 
     // ---- 静态资源

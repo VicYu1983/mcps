@@ -91,7 +91,7 @@ const MODULES = [
     prefix: 'mediamtx_',
     icon: 'MTX',
     title: 'MediaMTX 監看',
-    desc: '包裝 MediaMTX CLI 與 Control API：驗證設定檔、唯讀查詢路徑／錄影／設定；寫入設定檔與停止／恢復串流只在面板、且可還原。',
+    desc: '包裝 MediaMTX CLI 與 Control API：驗證設定檔、唯讀查詢路徑／錄影／設定、掃本機錄影檔回放；寫入設定檔與停止／恢復串流只在面板、且可還原。',
     create: createMediamtxView,
   },
 ];

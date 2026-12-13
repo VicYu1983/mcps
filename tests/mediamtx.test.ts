@@ -1,7 +1,7 @@
 /** mediamtx 命令層：註冊、CLI 參數、API URL／錯誤映射、帳密遮蔽。全部注入 runner／fetcher。 */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import path from 'node:path'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { assert, run, test } from './helpers.js'
 import { ToolboxError } from '../src/core/errors.js'
@@ -12,7 +12,10 @@ import {
   type MediamtxFetcher,
   type MediamtxRunner,
   type MediamtxRunResult,
+  resolveRecordingFile,
+  scanRecordings,
 } from '../src/modules/mediamtx/index.js'
+import { createMediaHandler } from '../src/web/media.js'
 import { JobManager } from '../src/runtime/jobs.js'
 
 interface Recorder {
@@ -34,7 +37,7 @@ function jsonResponse(payload: unknown, status = 200) {
 function harness(
   reply: CliReply = {},
   fetcher?: MediamtxFetcher,
-  options: { configDir?: string } = {},
+  options: { configDir?: string; recordingsDir?: string } = {},
 ) {
   const calls: Recorder[] = []
   const urls: string[] = []
@@ -54,6 +57,7 @@ function harness(
   const modules = loadModules(registry, { jobs }, {
     mediamtx: {
       ...(options.configDir === undefined ? {} : { configDir: options.configDir }),
+      ...(options.recordingsDir === undefined ? {} : { recordingsDir: options.recordingsDir }),
       cli: { runner },
       api: { fetcher: usedFetcher },
     },
@@ -93,7 +97,7 @@ async function startApi(
   return { server, address: `127.0.0.1:${info.port}` }
 }
 
-test('註冊: 八個唯讀工具掛 MCP，三個面板限定控制不掛 MCP', () => {
+test('註冊: 九個唯讀工具掛 MCP，三個面板限定控制不掛 MCP', () => {
   const context = harness()
   try {
     const mcp = context.registry.listFor('mcp').map((command) => command.name)
@@ -105,13 +109,14 @@ test('註冊: 八個唯讀工具掛 MCP，三個面板限定控制不掛 MCP', (
       'mediamtx_list_paths',
       'mediamtx_get_path',
       'mediamtx_list_recordings',
+      'mediamtx_list_recording_files',
       'mediamtx_get_global_config',
       'mediamtx_list_path_configs',
     ]) {
       assert.ok(mcp.includes(name), `${name} 應該掛在 MCP 上`)
       assert.ok(web.includes(name), `${name} 應該給面板用`)
     }
-    assert.equal(context.modules.mediamtx.commands.length, 11)
+    assert.equal(context.modules.mediamtx.commands.length, 12)
     const panelOnly = ['mediamtx_write_config', 'mediamtx_stop_path', 'mediamtx_resume_path']
     for (const command of context.modules.mediamtx.commands) {
       assert.match(command.name, /^mediamtx_/, `${command.name} 必須帶 mediamtx_ 前綴`)
@@ -681,6 +686,149 @@ test('真實 HTTP: 停止送 DELETE、恢復送帶 JSON 的 POST', async () => {
     modules.modbus.service.close()
     jobs.dispose()
     await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+const SEG_A = '2026-12-13_10-00-00-000000_+0800.mp4'
+const SEG_B = '2026-12-13_10-00-30-000000_+0800.mp4'
+const SEG_C = '2026-12-13_11-00-00-000000_+0800.mp4'
+
+test('錄影掃描: 只認 MediaMTX 檔名、用下一片推算長度、新片排最前', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'mtx-rec-'))
+  try {
+    mkdirSync(path.join(root, 'cam1'))
+    mkdirSync(path.join(root, 'cam2'))
+    mkdirSync(path.join(root, 'not a path'))
+    writeFileSync(path.join(root, 'cam1', SEG_A), 'a'.repeat(10))
+    writeFileSync(path.join(root, 'cam1', SEG_B), 'b'.repeat(20))
+    writeFileSync(path.join(root, 'cam1', 'manual-cut.mp4'), 'x')
+    writeFileSync(path.join(root, 'cam2', SEG_C), 'z'.repeat(5))
+    writeFileSync(path.join(root, 'not a path', SEG_C), 'ignored')
+
+    const scan = scanRecordings(root)
+    assert.equal(scan.exists, true)
+    assert.deepEqual(
+      scan.items.map((item) => `${item.pathName}/${item.fileName}`),
+      [`cam2/${SEG_C}`, `cam1/${SEG_B}`, `cam1/${SEG_A}`],
+    )
+    assert.equal(scan.bytesTotal, 35)
+    assert.equal(scan.items[2]?.durationSec, 30, '相鄰片段之間推算出 30 秒')
+    assert.equal(scan.items[1]?.durationSec, null, '同路徑最後一片不推算')
+    assert.equal(scan.items[0]?.durationSec, null, '不同路徑不算相鄰')
+    assert.ok(scan.items[2]?.urlPath.startsWith('/media/recordings/cam1/'))
+
+    assert.equal(scanRecordings(root, { pathName: 'cam1' }).items.length, 2)
+    assert.equal(scanRecordings(root, { limit: 1 }).items.length, 1)
+    assert.equal(scanRecordings(path.join(root, 'missing')).exists, false)
+    assert.throws(
+      () => scanRecordings(root, { pathName: '../cam1' }),
+      (error: unknown) => (error as ToolboxError).code === 'invalid-parameter',
+    )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('錄影檔案解析: 目錄穿越、非範本檔名與不存在一律回 null', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'mtx-rec-'))
+  try {
+    mkdirSync(path.join(root, 'cam1'))
+    writeFileSync(path.join(root, 'cam1', SEG_A), 'data')
+    writeFileSync(path.join(root, 'secret.txt'), 'nope')
+    assert.equal(resolveRecordingFile(root, 'cam1', SEG_A), path.join(root, 'cam1', SEG_A))
+    assert.equal(resolveRecordingFile(root, 'cam1', 'manual-cut.mp4'), null)
+    assert.equal(resolveRecordingFile(root, '../', 'secret.txt'), null)
+    assert.equal(resolveRecordingFile(root, 'cam1', '..%2F..%2Fsecret.txt'), null)
+    assert.equal(resolveRecordingFile(root, 'cam1', '2026-12-13_10-00-00-000000_+0800.mkv'), null)
+    assert.equal(resolveRecordingFile(root, 'cam1', 'nope.mp4'), null)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('list_recording_files: 輸出檔名、時間與可播放 URL', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'mtx-rec-'))
+  mkdirSync(path.join(root, 'cam1'))
+  writeFileSync(path.join(root, 'cam1', SEG_A), 'a'.repeat(10))
+  try {
+    const context = harness({}, undefined, { recordingsDir: root })
+    try {
+      const result = await call(context, 'mediamtx_list_recording_files', {})
+      assert.equal(result.structured.exists, true)
+      assert.equal(result.structured.itemCount, 1)
+      const items = result.structured.items as Array<Record<string, unknown>>
+      assert.equal(items[0]?.fileName, SEG_A)
+      assert.equal(items[0]?.urlPath, `/media/recordings/cam1/${encodeURIComponent(SEG_A)}`)
+      assert.match(result.text, /1 segment\(s\) across 1 path/)
+      const empty = await call(context, 'mediamtx_list_recording_files', { pathName: 'cam-missing' })
+      assert.equal(empty.structured.itemCount, 0)
+    } finally {
+      context.close()
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('媒體端點: 完整 200、Range 206/416、HEAD 與目錄外 404', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'mtx-media-'))
+  mkdirSync(path.join(root, 'cam1'))
+  const payload = Buffer.from('0123456789abcdef')
+  writeFileSync(path.join(root, 'cam1', SEG_A), payload)
+  writeFileSync(path.join(root, 'secret.txt'), 'nope')
+  const handler = createMediaHandler({ recordingsDir: root, log: () => {} })
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1')
+    void handler(request, response, url.pathname).then((handled) => {
+      if (!handled) {
+        response.writeHead(404, { 'content-type': 'text/plain' })
+        response.end('no route')
+      }
+    })
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  const port = typeof address === 'object' && address !== null ? address.port : 0
+  const fileUrl = `http://127.0.0.1:${port}/media/recordings/cam1/${encodeURIComponent(SEG_A)}`
+  try {
+    const full = await fetch(fileUrl)
+    assert.equal(full.status, 200)
+    assert.equal(full.headers.get('accept-ranges'), 'bytes')
+    assert.equal(full.headers.get('content-type'), 'video/mp4')
+    assert.equal(Buffer.from(await full.arrayBuffer()).toString(), payload.toString())
+
+    const partial = await fetch(fileUrl, { headers: { range: 'bytes=4-7' } })
+    assert.equal(partial.status, 206)
+    assert.equal(partial.headers.get('content-range'), `bytes 4-7/${payload.length}`)
+    assert.equal(Buffer.from(await partial.arrayBuffer()).toString(), '4567')
+
+    const suffix = await fetch(fileUrl, { headers: { range: 'bytes=-4' } })
+    assert.equal(suffix.status, 206)
+    assert.equal(Buffer.from(await suffix.arrayBuffer()).toString(), 'cdef')
+
+    const openEnd = await fetch(fileUrl, { headers: { range: `bytes=${payload.length - 1}-` } })
+    assert.equal(openEnd.status, 206)
+    assert.equal(Buffer.from(await openEnd.arrayBuffer()).toString(), 'f')
+
+    const unsatisfiable = await fetch(fileUrl, { headers: { range: 'bytes=99-120' } })
+    assert.equal(unsatisfiable.status, 416)
+    assert.equal(unsatisfiable.headers.get('content-range'), `bytes */${payload.length}`)
+
+    const head = await fetch(fileUrl, { method: 'HEAD' })
+    assert.equal(head.status, 200)
+    assert.equal(head.headers.get('content-length'), String(payload.length))
+
+    const outside = await fetch(
+      `http://127.0.0.1:${port}/media/recordings/cam1/${encodeURIComponent('../secret.txt')}`,
+    )
+    assert.equal(outside.status, 404)
+    const shallow = await fetch(`http://127.0.0.1:${port}/media/recordings/secret.txt`)
+    assert.equal(shallow.status, 404)
+    const posted = await fetch(fileUrl, { method: 'POST', body: 'x' })
+    assert.equal(posted.status, 405)
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    rmSync(root, { recursive: true, force: true })
   }
 })
 

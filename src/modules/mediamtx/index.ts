@@ -16,6 +16,7 @@ export {
   type MediamtxFetcher,
   type MediamtxFetcherResponse,
   type MediamtxGetOptions,
+  type MediamtxRequestOptions,
 } from './api.js'
 export {
   MediamtxCli,
@@ -24,3 +25,12 @@ export {
   type MediamtxRunResult,
   type MediamtxRunner,
 } from './cli.js'
+export {
+  DEFAULT_RECORDINGS_DIR,
+  MEDIA_URL_PREFIX,
+  resolveRecordingFile,
+  resolveRecordingsDir,
+  scanRecordings,
+  type RecordingFile,
+  type RecordingScan,
+} from './recordings.js'
