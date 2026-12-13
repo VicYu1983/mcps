@@ -1862,3 +1862,79 @@ table.result td.dim {
     border-bottom: 1px solid var(--border);
   }
 }
+
+/* ---- BACnet 探索面板 ---- */
+
+.bac-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 16px;
+  padding: 12px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.bac-tab {
+  padding: 4px 11px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bac-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.bac-tab[data-active="true"] {
+  border-color: color-mix(in srgb, var(--data) 40%, transparent);
+  background: var(--data-soft);
+  color: var(--data);
+}
+
+.bac-tab-panels form.card-body {
+  padding-top: 14px;
+}
+
+.bac-tab-hint {
+  margin: 0;
+  padding: 0 16px 14px;
+}
+
+.bac-tab-hint:empty {
+  display: none;
+}
+
+.bac-kv {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.bac-kv-label {
+  color: var(--text-faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.bac-pre {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 380px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-inset, rgba(0, 0, 0, 0.25));
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre;
+  tab-size: 4;
+}

@@ -8,6 +8,7 @@ import type { AnyCommand } from '../core/command.js'
 import type { CommandRegistry } from '../core/registry.js'
 import type { JobManager } from '../runtime/jobs.js'
 import { createAddressBookModule, type AddressBookModuleOptions } from './addressbook/index.js'
+import { createBacnetModule, type BacnetModuleOptions } from './bacnet/index.js'
 import { createFdModule, type FdModuleOptions } from './fd/index.js'
 import { createMbpollModule, type MbpollModuleOptions } from './mbpoll/index.js'
 import { createMediamtxModule, type MediamtxModuleOptions } from './mediamtx/index.js'
@@ -27,6 +28,7 @@ export interface ModuleOverrides {
   mediamtx?: MediamtxModuleOptions
   mbpoll?: MbpollModuleOptions
   addressbook?: AddressBookModuleOptions
+  bacnet?: BacnetModuleOptions
 }
 
 export interface LoadedModules {
@@ -38,6 +40,7 @@ export interface LoadedModules {
   mediamtx: ReturnType<typeof createMediamtxModule>
   mbpoll: ReturnType<typeof createMbpollModule>
   addressbook: ReturnType<typeof createAddressBookModule>
+  bacnet: ReturnType<typeof createBacnetModule>
 }
 
 export function loadModules(
@@ -52,6 +55,7 @@ export function loadModules(
   const mediamtx = createMediamtxModule({ ...overrides.mediamtx })
   const mbpoll = createMbpollModule({ ...overrides.mbpoll })
   const addressbook = createAddressBookModule({ ...overrides.addressbook })
+  const bacnet = createBacnetModule({ ...overrides.bacnet })
   registry.register(...(netscan.commands as AnyCommand[]))
   registry.register(...(modbus.commands as AnyCommand[]))
   registry.register(...(mqttx.commands as AnyCommand[]))
@@ -59,5 +63,6 @@ export function loadModules(
   registry.register(...(mediamtx.commands as AnyCommand[]))
   registry.register(...(mbpoll.commands as AnyCommand[]))
   registry.register(...(addressbook.commands as AnyCommand[]))
-  return { netscan, modbus, mqttx, fd, mediamtx, mbpoll, addressbook }
+  registry.register(...(bacnet.commands as AnyCommand[]))
+  return { netscan, modbus, mqttx, fd, mediamtx, mbpoll, addressbook, bacnet }
 }

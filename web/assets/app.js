@@ -10,6 +10,7 @@
 import { fetchCatalog, ApiError } from './api.js';
 import { h, clear, toast } from './dom.js';
 import { createAddressBookView } from './view-addressbook.js';
+import { createBacnetView } from './view-bacnet.js';
 import { createFdView } from './view-fd.js';
 import { createMbpollView } from './view-mbpoll.js';
 import { createMediamtxView } from './view-mediamtx.js';
@@ -58,6 +59,14 @@ const MODULES = [
     title: 'mbpoll 讀取',
     desc: '包裝 mbpoll CLI：以 Modbus TCP／RTU 單次讀取 FC1–FC4；只讀不寫，不送任何控制命令。',
     create: createMbpollView,
+  },
+  {
+    id: 'bacnet',
+    prefix: 'bacnet_',
+    icon: 'BAC',
+    title: 'BACnet 探索',
+    desc: '包裝 bacnet-stack 的 bacwi／bacrp／bacepics：Who-Is 探索、ReadProperty、EPICS 清單；只讀不寫。',
+    create: createBacnetView,
   },
   {
     id: 'mqttx',

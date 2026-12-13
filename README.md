@@ -2,7 +2,7 @@
 
 MCP + Web 同构工具箱。**一份命令核心，同时驱动 MCP server 与 Web API**，两者永远一致。
 
-当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）与 `mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询，8 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。
+当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）、`mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询，8 个工具）与 `bacnet`（包装 bacnet-stack 唯讀 CLI：Who-Is／ReadProperty／EPICS，5 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。
 
 ## 为什么长这样
 
@@ -63,11 +63,15 @@ src/
 │   │   ├── cli.ts      mbpoll CLI 定位与调用（stdin 隔离、可带 libmodbus 路径）
 │   │   ├── commands.ts 4 个 mbpoll_* 工具（TCP／RTU 唯讀、版本、说明）
 │   │   └── index.ts    模块入口（可注入 runner 供测试）
-│   └── mediamtx/
-│       ├── cli.ts      MediaMTX CLI 定位与调用（版本／help／验证配置）
-│       ├── api.ts      Control API v3 client（严格位址检验、唯讀 GET、帐密遮蔽）
-│       ├── commands.ts 8 个 mediamtx_* 工具（CLI + API）
-│       └── index.ts    模块入口（可注入 runner／fetcher 供测试）
+│   ├── mediamtx/
+│   │   ├── cli.ts      MediaMTX CLI 定位与调用（版本／help／验证配置）
+│   │   ├── api.ts      Control API v3 client（严格位址检验、唯讀 GET、帐密遮蔽）
+│   │   ├── commands.ts 8 个 mediamtx_* 工具（CLI + API）
+│   │   └── index.ts    模块入口（可注入 runner／fetcher 供测试）
+│   └── bacnet/
+│       ├── cli.ts      bacwi／bacrp／bacepics 定位与调用（BACNET_IFACE／BACNET_IP_PORT）
+│       ├── commands.ts 5 个 bacnet_* 工具（Who-Is／ReadProperty／EPICS／版本／说明）
+│       └── index.ts    模块入口（可注入 runner 供测试）
 └── index.ts            入口与 CLI 参数
 
 data/
@@ -169,6 +173,11 @@ MCP 客户端配置（Claude Desktop / Cursor 等）：
 | `addressbook_import` | 写（破坏性） | `merge`／`replace` 匯入；`dryRun` 可先預覽 |
 | `addressbook_export` | 只读 | 匯出整本地址簿，供備份或環境比對 |
 | `addressbook_reload` | 只读 | 丟掉記憶體副本，重新讀取可寫檔／內建檔 |
+| `bacnet_version` | 只读 | bacwi／bacrp／bacepics 版本，不连设备 |
+| `bacnet_help` | 只读 | 上述 CLI 的 `--help`，不连设备 |
+| `bacnet_whois` | 只读 | 广播／定向 Who-Is（bacwi）：实例范围、等待 I-Am 时间 |
+| `bacnet_read_property` | 只读 | bacrp ReadProperty：设备实例、物件型别／实例、属性、阵列索引 |
+| `bacnet_epics` | 只读 | bacepics 物件／属性清单；可只列 Device 物件，输出上限 30000 字符 |
 
 ### 为什么 start 不阻塞
 
@@ -197,7 +206,7 @@ MCP 客户端的 `tools/call` 超时不可控（Claude Desktop 常见 60s，Curs
 
 ```bash
 npm run typecheck   # tsc --noEmit（src + tests）
-npm test            # 112 个用例，12 个文件
+npm test            # 121 个用例，13 个文件
 ```
 
 | 文件 | 覆盖 |
@@ -213,6 +222,7 @@ npm test            # 112 个用例，12 个文件
 | `tests/mbpoll.test.ts` | 注册、TCP／RTU 旗标、输出解析、host／装置／数量验证、失败映射 |
 | `tests/mediamtx.test.ts` | 注册、CLI 参数、设定档验证、API URL 与错误映射、帐密遮蔽、真实本机 HTTP 假 API |
 | `tests/addressbook.test.ts` | 內建種子、搜尋分頁、CRUD、merge／replace／dryRun、上限、`.bak` 與來源切換 |
+| `tests/bacnet.test.ts` | 注册、Who-Is／ReadProperty／EPICS 参数、EPICS 截断、验证与错误映射 |
 | `tests/transport.test.ts` | 真实 HTTP 端点、404、DNS rebinding（需裸 http 才能伪造 Host）、真实 stdio 子进程 |
 
 ## Modbus 模块的几个决定
@@ -276,6 +286,17 @@ npm test            # 112 个用例，12 个文件
 - **破壞性操作有標記**：`delete`／`import` 帶 `destructiveHint`，匯入支援 `dryRun`；MCP 客戶端與 Web 面板都能在執行前要求確認。內建檔本身還是最後一道保險。
 - **面板以案場為單位**：左側清單、右側五個分頁（摘要／BA／警報／測試訊框／原始 JSON）；mapping 先在前端篩選、最多渲染 300 列，完整內容留在 JSON 分頁。匯出用瀏覽器下載，匯入提供預覽與套用兩個按鈕。
 
+## BACnet 模組的幾個決定
+
+- **只包唯讀 CLI**：`bacwi`（Who-Is）、`bacrp`（ReadProperty）、`bacepics`（EPICS）三支，刻意不包 `bacwp`（WriteProperty）或任何寫入／控制工具。模組層沒有任何寫入能力，不是靠參數開關隱藏。
+- **參數與 2026-12-13 的 Python server 對齊**：工具名、`mac`／`dnet`／`interface`／`localPort`／`timeoutSec` 欄位、物件型別與屬性的「名稱或數字」雙格式，以及 `totalDevices`、`truncated` 等輸出欄位都保持一致，方便兩邊替換。
+- **執行檔解析順序**：`BACNET_BIN_DIR` → `vendor/bacnet`（遞迴找 build 目錄）→ PATH；Windows 會先試 `bacwi.exe` 等。這台機器沒有預編譯的 Windows binary，需自行用 CMake 編譯 bacnet-stack 1.8.0，再把 `BACNET_BIN_DIR` 指向 build 目錄；找不到時錯誤訊息會直接提示這兩條路徑。
+- **介面與本機埠只走環境變數**：`BACNET_IFACE`／`BACNET_IP_PORT` 在 spawn 前併入環境，不寫進命令列字串；本機 47808 被占用時改 `localPort` 即可。
+- **`bacrp` 沒有等待旗標**：它會重試到自己放棄或外層逾時，所以 `timeoutSec` 是唯一的上限（1–30 秒）；逾時回 `timeout`，權限不足（UDP send denied）回 `protocol-error` 並提示防火牆／介面。
+- **直連 IP 自動補 `--dnet 0`**：Windows 的 1.8.0 建置在只給 `--mac` 時會等到 TSM timeout；`read_property`／`epics` 在沒有明確 dnet 時補上 0（CLI 文件定義 0＝本地連線），使用者指定的 dnet 仍然優先。此行為已用本機 `bacserv` 模擬設備驗證（Who-Is 找到 12345、ReadProperty 讀回 `"SimpleServer"`、EPICS 列出 Device 物件）。`bacepics` 的本機埠只走 `BACNET_IP_PORT` 環境變數，不帶 `-p`：實測 `-p` 會讓後續要求對不上而卡到內建 10 秒 APDU timeout。
+- **EPICS 一律截斷**：輸出超過 30000 字元就截斷並標 `truncated: true`、`totalChars`；完整清單請縮小 `deviceOnly` 範圍或直接用 CLI，避免把整包物件樹塞進 Agent 上下文。
+- **面板分四個頁籤共用一組連線參數**：MAC／dnet／介面／本機埠／逾時只填一次，Who-Is、ReadProperty、EPICS、CLI 檢查共用；掛載時靜默跑 `bacnet_version`，CLI 未就緒只在狀態列提示，不讓整個面板失敗。
+
 ## 自动收錄候選 CLI
 
 `automation/` 是「每天找一個熱門、開源、免登入的 CLI」的確定性管線：
@@ -306,6 +327,6 @@ npm run automate:status                   # 已收錄工具與最新報告
 
 ## 未做的部分
 
-- **Web 前端**：`/api/commands` 与七个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
+- **Web 前端**：`/api/commands` 与八个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
 - **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。
