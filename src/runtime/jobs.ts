@@ -24,18 +24,20 @@ export interface JobSnapshot<T = unknown> {
   elapsedMs: number
   /** 失败时的错误码与消息。 */
   error?: { code: string; message: string }
+  /** 任务运行期间最近一次上报的部分结果，用于轮询时展示增量数据。 */
+  partial?: T
   /** 只有 succeeded / failed 后才会有值。 */
   result?: T
 }
 
 export interface JobHandle<T> {
   /** 任务体；返回值会成为 snapshot.result。 */
-  work: (job: JobControl) => Promise<T>
+  work: (job: JobControl<T>) => Promise<T>
 }
 
-export interface JobControl {
-  /** 任务内部上报进度。 */
-  report: (phase: string, progress: number) => void
+export interface JobControl<T = unknown> {
+  /** 任务内部上报进度；partial 会作为 snapshot.partial 暴露给轮询方。 */
+  report: (phase: string, progress: number, partial?: T) => void
   /** 取消信号，任务应在安全点检查。 */
   signal: AbortSignal
 }
@@ -48,6 +50,7 @@ interface JobRecord<T = unknown> {
   startedAt: number
   finishedAt: number | null
   error?: { code: string; message: string }
+  partial?: T
   result?: T
   controller: AbortController
   timer?: NodeJS.Timeout
@@ -113,11 +116,12 @@ export class JobManager {
       if (typeof record.timer.unref === 'function') record.timer.unref()
     }
 
-    const control: JobControl = {
-      report: (phase, progress) => {
+    const control: JobControl<T> = {
+      report: (phase, progress, partial) => {
         if (record.status !== 'running') return
         record.phase = phase
         record.progress = Math.max(0, Math.min(1, progress))
+        if (partial !== undefined) record.partial = partial
       },
       signal: controller.signal,
     }
@@ -128,6 +132,7 @@ export class JobManager {
         if (record.status === 'running') {
           record.status = 'succeeded'
           record.result = result
+          record.partial = undefined
           record.progress = 1
           record.phase = 'complete'
         }
@@ -206,6 +211,7 @@ export class JobManager {
       elapsedMs: Math.max(0, (record.finishedAt ?? Date.now()) - record.startedAt),
     }
     if (record.error) snapshot.error = record.error
+    if (record.partial !== undefined) snapshot.partial = record.partial
     if (record.result !== undefined) snapshot.result = record.result
     return snapshot
   }

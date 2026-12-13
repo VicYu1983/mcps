@@ -150,6 +150,28 @@ test('runScan: 探测本机真实监听的端口', async () => {
   }
 })
 
+test('runScan: onProgress 在中途就带出已发现的主机', async () => {
+  const hosts = Array.from({ length: 12 }, (_, index) => `10.9.10.${index + 1}`)
+  const events: Array<{ phase: string; scanned: number; hosts: string[] }> = []
+  await runScan({
+    target: { input: '10.9.10.1-10.9.10.12', label: '10.9.10.1-10.9.10.12', hosts, count: hosts.length },
+    ports: [7],
+    timeoutMs: 50,
+    concurrency: 1,
+    resolveNames: false,
+    probePort: async (ip, port) => ({ port, open: ip === '10.9.10.1', responded: ip === '10.9.10.1', latencyMs: 1 }),
+    readArpTable: async () => new Map(),
+    onProgress: (phase, scanned, _total, _alive, found) => {
+      events.push({ phase, scanned, hosts: found.map((entry) => entry.ip) })
+    },
+  })
+  const midScan = events.find((event) => event.phase === 'scanning' && event.scanned === 10)
+  assert.ok(midScan, '扫到一半时应有一次进度回调')
+  assert.deepEqual(midScan.hosts, ['10.9.10.1'], '部分结果应包含已响应主机，而不是等扫完')
+  const arp = events.find((event) => event.phase === 'arp')
+  assert.deepEqual(arp?.hosts, ['10.9.10.1'])
+})
+
 test('runScan: ARP 补上「无 TCP 响应但同 L2 段」的设备，并标记 via=arp', async () => {
   const result = await runScan({
     target: { input: '10.9.9.1-10.9.9.3', label: '10.9.9.1-10.9.9.3', hosts: ['10.9.9.1', '10.9.9.2', '10.9.9.3'], count: 3 },

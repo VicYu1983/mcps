@@ -100,6 +100,32 @@ test('jobs: 立即返回 running 快照，成功后带 result', async () => {
   jobs.dispose()
 })
 
+test('jobs: report 可携带部分结果，运行中即可通过 partial 读到', async () => {
+  const jobs = new JobManager({ sweepIntervalMs: 0 })
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const snapshot = jobs.start('t', {
+    work: async (job) => {
+      job.report('half', 0.5, { hosts: ['10.0.0.1'] })
+      await gate
+      return { hosts: ['10.0.0.1', '10.0.0.2'] }
+    },
+  })
+  const mid = jobs.get<{ hosts: string[] }>(snapshot.jobId)
+  assert.equal(mid?.status, 'running')
+  assert.deepEqual(mid?.partial?.hosts, ['10.0.0.1'])
+  assert.equal(mid?.result, undefined)
+
+  release()
+  await waitFor(() => jobs.get(snapshot.jobId)?.status === 'succeeded')
+  const done = jobs.get<{ hosts: string[] }>(snapshot.jobId)
+  assert.equal(done?.partial, undefined, '成功后 partial 应由 result 取代')
+  assert.deepEqual(done?.result?.hosts, ['10.0.0.1', '10.0.0.2'])
+  jobs.dispose()
+})
+
 test('jobs: 任务抛 ToolboxError 时把 code 带进快照', async () => {
   const jobs = new JobManager({ sweepIntervalMs: 0 })
   const snapshot = jobs.start('t', {

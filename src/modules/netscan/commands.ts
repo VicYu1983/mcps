@@ -19,6 +19,7 @@ import {
   runScan,
   type HostResult,
   type NetworkInterfaceInfo,
+  type ScanRunResult,
 } from './scanner.js'
 
 const HostSchema = z.object({
@@ -99,7 +100,7 @@ export function createNetscanModule(options: NetscanModuleOptions): NetscanModul
         hint: 'job ids are returned by netscan_start_scan and are dropped after 10 minutes',
       })
     }
-    const result = snapshot.result
+    const result = snapshot.result ?? snapshot.partial
     const allHosts = result?.hosts ?? []
     const page = allHosts.slice(offset, offset + limit)
     const hasMore = offset + page.length < allHosts.length
@@ -221,6 +222,7 @@ export function createNetscanModule(options: NetscanModuleOptions): NetscanModul
         maxHosts: options.maxHosts,
       })
 
+      const began = Date.now()
       const snapshot = jobs.start(
         'scan',
         {
@@ -228,9 +230,17 @@ export function createNetscanModule(options: NetscanModuleOptions): NetscanModul
             runScan({
               ...normalized,
               signal: job.signal,
-              onProgress: (phase, scanned, total, alive) => {
-                job.report(phase, total > 0 ? scanned / total : 0)
-                void alive
+              onProgress: (phase, scanned, total, _alive, hosts) => {
+                // 扫描中就带出部分结果，轮询端不必等到最后才看到主機列表。
+                const partial: ScanRunResult = {
+                  label: normalized.target.label,
+                  hosts: [...hosts],
+                  total,
+                  scanned,
+                  durationMs: Math.max(0, Date.now() - began),
+                  stopped: false,
+                }
+                job.report(phase, total > 0 ? scanned / total : 0, partial)
               },
               ...(options.readArpTable ? { readArpTable: options.readArpTable } : {}),
               ...(options.probePort ? { probePort: options.probePort } : {}),
@@ -348,19 +358,25 @@ export function createNetscanModule(options: NetscanModuleOptions): NetscanModul
         })
       }
       if (before.status !== 'running') {
+        const finished = (before.result ?? before.partial) as
+          | { hosts?: unknown[]; scanned?: number; total?: number }
+          | undefined
         return {
           jobId,
           status: before.status,
-          aliveCount: before.result ? (before.result as { hosts?: unknown[] }).hosts?.length ?? 0 : 0,
-          scanned: before.result ? (before.result as { scanned?: number }).scanned ?? 0 : 0,
-          total: before.result ? (before.result as { total?: number }).total ?? 0 : 0,
+          aliveCount: finished?.hosts?.length ?? 0,
+          scanned: finished?.scanned ?? 0,
+          total: finished?.total ?? 0,
           message: `job ${jobId} already finished with status "${before.status}"; nothing to stop`,
         }
       }
       // 取消信号一发出，仍在飞行的 socket 会立即销毁，所以这里等一小段收敛。
       jobs.cancel(jobId)
       const settled = await waitForJob(jobs, jobId, 5_000)
-      const result = settled?.result as { hosts?: unknown[]; scanned?: number; total?: number } | undefined
+      // 取消后 runScan 的返回值不会被 JobManager 收下，只能读最后一次上报的部分结果。
+      const result = (settled?.result ?? settled?.partial) as
+        | { hosts?: unknown[]; scanned?: number; total?: number }
+        | undefined
       return {
         jobId,
         status: settled?.status ?? 'cancelled',

@@ -84,7 +84,7 @@ test('tools/list: 清单完全来自命令表，命名带模块前缀', async ()
       h.registry.listFor('mcp').map((command) => command.name),
     )
     for (const tool of tools) {
-      assert.match(tool.name, /^(netscan|modbus|mqttx|fd|mbpoll|mediamtx)_/, `${tool.name} 必须带模组前缀`)
+      assert.match(tool.name, /^(netscan|modbus|mqttx|fd|mbpoll|mediamtx|addressbook)_/, `${tool.name} 必须带模组前缀`)
       assert.ok(tool.description && tool.description.length > 20, `${tool.name} needs a real description`)
       assert.equal(tool.inputSchema.type, 'object')
       // canonical JSON Schema：required 是顶层数组。type 数组在 2020-12 合法
@@ -192,6 +192,42 @@ test('tools/call: start → poll → done 的 jobId 轮询流程', async () => {
     assert.equal(byIp.get('10.7.0.9')?.via, 'arp')
     assert.equal(byIp.get('10.7.0.9')?.mac, 'AA:BB:CC:00:11:22')
     assert.equal(scan.hasMore, false)
+  } finally {
+    await h.close()
+  }
+})
+
+test('tools/call: 扫描进行中就能轮询到部分主機', async () => {
+  const h = await harness()
+  try {
+    const started = await h.client.callTool({
+      name: 'netscan_start_scan',
+      arguments: { target: '10.7.0.0/23', ports: 80, resolveNames: false, concurrency: 1 },
+    })
+    assert.ok(!started.isError, JSON.stringify(started))
+    const job = started.structuredContent as { jobId: string }
+
+    await waitFor(() => {
+      const partial = h.jobs.get(job.jobId)?.partial as { hosts?: unknown[] } | undefined
+      return (partial?.hosts?.length ?? 0) > 0
+    })
+
+    const mid = await h.client.callTool({
+      name: 'netscan_get_scan',
+      arguments: { jobId: job.jobId, waitMs: 0 },
+    })
+    assert.ok(!mid.isError)
+    const scan = mid.structuredContent as {
+      status: string
+      scanned: number
+      aliveCount: number
+      hosts: Array<{ ip: string; ports: number[] }>
+    }
+    assert.equal(scan.status, 'running')
+    assert.ok(scan.scanned > 0)
+    assert.equal(scan.hosts[0]?.ip, '10.7.0.1')
+    assert.deepEqual(scan.hosts[0]?.ports, [80])
+    assert.equal(scan.aliveCount, scan.hosts.length)
   } finally {
     await h.close()
   }

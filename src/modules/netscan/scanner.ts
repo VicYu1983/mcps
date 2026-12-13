@@ -73,7 +73,7 @@ export interface ScanOptions {
 }
 
 export interface ScanProgress {
-  (phase: string, scanned: number, total: number, alive: number): void
+  (phase: string, scanned: number, total: number, alive: number, hosts: readonly HostResult[]): void
 }
 
 export type ArpReader = () => Promise<Map<string, string>>
@@ -485,7 +485,11 @@ export async function runScan(options: ScanRunOptions): Promise<ScanRunResult> {
   let scanned = 0
   let stopped = false
 
-  onProgress('scanning', 0, target.count, 0)
+  onProgress('scanning', 0, target.count, 0, [])
+
+  /** 已探測到的主機快照，讓輪詢端在掃描中就拿到增量列表。 */
+  const reportedHosts = (): HostResult[] =>
+    [...results.values()].sort((left, right) => (ipv4ToInt(left.ip) ?? 0) - (ipv4ToInt(right.ip) ?? 0))
 
   const worker = async () => {
     for (;;) {
@@ -515,17 +519,17 @@ export async function runScan(options: ScanRunOptions): Promise<ScanRunResult> {
         })
       }
       // 每 10 台报一次进度，避免高频回调本身成为开销。
-      if (scanned % 10 === 0) onProgress('scanning', scanned, target.count, results.size)
+      if (scanned % 10 === 0) onProgress('scanning', scanned, target.count, results.size, reportedHosts())
     }
   }
 
   await Promise.all(Array.from({ length: Math.min(concurrency, target.hosts.length) }, () => worker()))
   if (signal?.aborted) stopped = true
-  onProgress('scanning', scanned, target.count, results.size)
+  onProgress('scanning', scanned, target.count, results.size, reportedHosts())
 
   if (!stopped) {
     // ARP 补漏：同一 L2 段上防火墙静默丢包的设备，会留下 ARP 缓存项。
-    onProgress('arp', scanned, target.count, results.size)
+    onProgress('arp', scanned, target.count, results.size, reportedHosts())
     try {
       const table = await readArp()
       if (table && table.size > 0) {
@@ -542,10 +546,11 @@ export async function runScan(options: ScanRunOptions): Promise<ScanRunResult> {
     } catch {
       // ARP 只是增强信号，读不到不影响主流程
     }
+    onProgress('arp', scanned, target.count, results.size, reportedHosts())
   }
 
   if (!stopped && resolveNames && results.size > 0) {
-    onProgress('resolving', scanned, target.count, results.size)
+    onProgress('resolving', scanned, target.count, results.size, reportedHosts())
     const rows = [...results.values()]
     let nameCursor = 0
     const nameWorker = async () => {
