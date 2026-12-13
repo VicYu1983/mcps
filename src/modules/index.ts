@@ -7,6 +7,7 @@
 import type { AnyCommand } from '../core/command.js'
 import type { CommandRegistry } from '../core/registry.js'
 import type { JobManager } from '../runtime/jobs.js'
+import { createAddressBookModule, type AddressBookModuleOptions } from './addressbook/index.js'
 import { createFdModule, type FdModuleOptions } from './fd/index.js'
 import { createMbpollModule, type MbpollModuleOptions } from './mbpoll/index.js'
 import { createMediamtxModule, type MediamtxModuleOptions } from './mediamtx/index.js'
@@ -25,6 +26,7 @@ export interface ModuleOverrides {
   fd?: FdModuleOptions
   mediamtx?: MediamtxModuleOptions
   mbpoll?: MbpollModuleOptions
+  addressbook?: AddressBookModuleOptions
 }
 
 export interface LoadedModules {
@@ -35,6 +37,7 @@ export interface LoadedModules {
   fd: ReturnType<typeof createFdModule>
   mediamtx: ReturnType<typeof createMediamtxModule>
   mbpoll: ReturnType<typeof createMbpollModule>
+  addressbook: ReturnType<typeof createAddressBookModule>
 }
 
 export function loadModules(
@@ -48,11 +51,13 @@ export function loadModules(
   const fd = createFdModule({ ...overrides.fd })
   const mediamtx = createMediamtxModule({ ...overrides.mediamtx })
   const mbpoll = createMbpollModule({ ...overrides.mbpoll })
+  const addressbook = createAddressBookModule({ ...overrides.addressbook })
   registry.register(...(netscan.commands as AnyCommand[]))
   registry.register(...(modbus.commands as AnyCommand[]))
   registry.register(...(mqttx.commands as AnyCommand[]))
   registry.register(...(fd.commands as AnyCommand[]))
   registry.register(...(mediamtx.commands as AnyCommand[]))
   registry.register(...(mbpoll.commands as AnyCommand[]))
-  return { netscan, modbus, mqttx, fd, mediamtx, mbpoll }
+  registry.register(...(addressbook.commands as AnyCommand[]))
+  return { netscan, modbus, mqttx, fd, mediamtx, mbpoll, addressbook }
 }

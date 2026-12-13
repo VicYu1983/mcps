@@ -13,6 +13,8 @@ export const ERROR_HTTP_STATUS: Readonly<Record<string, number>> = {
   'invalid-target': 400,
   'too-many-hosts': 400,
   'invalid-json': 400,
+  'invalid-data': 422,
+  'already-exists': 409,
   'not-found': 404,
   // Modbus 侧的错误码：503/504 让 Web 面板能区分「设备没回」与「我们自己写错」。
   'not-connected': 409,

@@ -9,6 +9,7 @@
  */
 import { fetchCatalog, ApiError } from './api.js';
 import { h, clear, toast } from './dom.js';
+import { createAddressBookView } from './view-addressbook.js';
 import { createFdView } from './view-fd.js';
 import { createMbpollView } from './view-mbpoll.js';
 import { createMediamtxView } from './view-mediamtx.js';
@@ -18,6 +19,14 @@ import { createNetscanView } from './view-netscan.js';
 
 /** 面板註冊表：command 前綴 → 模組。 */
 const MODULES = [
+  {
+    id: 'addressbook',
+    prefix: 'addressbook_',
+    icon: 'ADR',
+    title: '案場地址簿',
+    desc: '內建＋外部覆寫的案場設定：comId、BA 點位、警報對照、測試訊框；可搜尋、新增、刪除與匯入，寫入保留 .bak。',
+    create: createAddressBookView,
+  },
   {
     id: 'netscan',
     prefix: 'netscan_',

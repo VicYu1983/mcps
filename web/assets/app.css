@@ -1622,3 +1622,243 @@ table.result td.dim {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------------ Address book panel */
+
+.adb-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+}
+
+.adb-head-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.adb-head-meta strong {
+  font-size: 14px;
+  letter-spacing: 0.02em;
+}
+
+.adb-paths {
+  overflow-wrap: anywhere;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.adb-split {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+}
+
+.adb-sites-pane {
+  display: flex;
+  max-height: 660px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-right: 1px solid var(--border);
+}
+
+.adb-site-list {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+}
+
+.adb-site {
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.adb-site:hover {
+  background: var(--bg-hover);
+}
+
+.adb-site[data-active="true"] {
+  border-color: color-mix(in srgb, var(--signal) 42%, transparent);
+  background: var(--signal-soft);
+}
+
+.adb-site-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.adb-site-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.adb-detail-pane {
+  min-width: 0;
+  padding: 14px 16px;
+}
+
+.adb-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.adb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 14px 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.adb-tab {
+  padding: 4px 11px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.adb-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.adb-tab[data-active="true"] {
+  border-color: color-mix(in srgb, var(--data) 40%, transparent);
+  background: var(--data-soft);
+  color: var(--data);
+}
+
+.adb-defs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px 18px;
+  margin: 0 0 16px;
+}
+
+.adb-def {
+  min-width: 0;
+}
+
+.adb-defs dt {
+  color: var(--text-faint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.adb-defs dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.adb-section-title {
+  margin: 16px 0 8px;
+  color: var(--text-faint);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.adb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.adb-chip {
+  display: inline-flex;
+  gap: 5px;
+  align-items: baseline;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-inset);
+  font-size: 11.5px;
+}
+
+.adb-chip-code {
+  color: var(--data);
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.adb-mapping-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.adb-mapping-bar .input {
+  max-width: 280px;
+}
+
+.adb-table-wrap {
+  max-height: 480px;
+}
+
+.adb-textarea {
+  width: 100%;
+  min-height: 240px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--terminal-bg);
+  color: var(--terminal-text);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.adb-textarea:focus {
+  outline: 2px solid var(--data);
+  outline-offset: 1px;
+}
+
+.adb-editor-grid {
+  display: grid;
+  gap: 12px;
+}
+
+@media (max-width: 860px) {
+  .adb-split {
+    grid-template-columns: 1fr;
+  }
+
+  .adb-sites-pane {
+    max-height: 260px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}

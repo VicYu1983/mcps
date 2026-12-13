@@ -7,3 +7,6 @@ vendor/
 .DS_Store
 Thumbs.db
 automation/state/release-cache.json
+data/address-book.local.json
+data/address-book.local.json.bak
+data/*.json.*.tmp

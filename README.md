@@ -2,7 +2,7 @@
 
 MCP + Web 同构工具箱。**一份命令核心，同时驱动 MCP server 与 Web API**，两者永远一致。
 
-当前实现：`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）与 `mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询，8 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。
+当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）与 `mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询，8 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。
 
 ## 为什么长这样
 
@@ -38,6 +38,11 @@ src/
 │   └── adapt.ts        命令表 → MCP tools（含 callCommand，供非 MCP 入口复用）
 ├── modules/
 │   ├── index.ts        模块装配：加新模块在这里加一行
+│   ├── addressbook/
+│   │   ├── schema.ts   案場結構（Zod）：comId／announceComId／intercom／baMapping
+│   │   ├── store.ts    內建種子 + 可寫副本；原子寫入、.bak、序列化變更
+│   │   ├── commands.ts 8 个 addressbook_* 工具（讀／寫／匯入／匯出）
+│   │   └── index.ts    模块入口
 │   ├── netscan/
 │   │   ├── scanner.ts  扫描核心（纯逻辑，可注入 probe/arp，零框架依赖）
 │   │   └── commands.ts 4 个 netscan_* 工具定义
@@ -64,6 +69,9 @@ src/
 │       ├── commands.ts 8 个 mediamtx_* 工具（CLI + API）
 │       └── index.ts    模块入口（可注入 runner／fetcher 供测试）
 └── index.ts            入口与 CLI 参数
+
+data/
+└── address-book.json   內建案場種子（4 個案場；可寫副本 address-book.local.json 已 gitignore）
 
 automation/
 ├── policy.mts          候選准入規則：授權、分類、可攜 asset、安全排除
@@ -153,6 +161,14 @@ MCP 客户端配置（Claude Desktop / Cursor 等）：
 | `mediamtx_list_recordings` | 只读 | GET `/v3/recordings/list`：每条路径的录影分段 |
 | `mediamtx_get_global_config` | 只读 | GET `/v3/config/global/get`：当前生效的全域设定 |
 | `mediamtx_list_path_configs` | 只读 | GET `/v3/config/paths/list`：设定档里的路径定义 |
+| `addressbook_list_sites` | 只读 | 列出案場與統計（comId、BA／警報／訊框筆數、平板數） |
+| `addressbook_get_site` | 只读 | 單一案場完整設定；mapping 全文在 structuredContent |
+| `addressbook_search` | 只读 | 以子字串搜尋 BA／警報對照，可限定案場，分頁回傳 |
+| `addressbook_save_site` | 写 | 新增或更新案場；預設不覆寫，需 `overwrite: true` |
+| `addressbook_delete_site` | 写（破坏性） | 刪除案場；保留上一版 `.bak` |
+| `addressbook_import` | 写（破坏性） | `merge`／`replace` 匯入；`dryRun` 可先預覽 |
+| `addressbook_export` | 只读 | 匯出整本地址簿，供備份或環境比對 |
+| `addressbook_reload` | 只读 | 丟掉記憶體副本，重新讀取可寫檔／內建檔 |
 
 ### 为什么 start 不阻塞
 
@@ -181,7 +197,7 @@ MCP 客户端的 `tools/call` 超时不可控（Claude Desktop 常见 60s，Curs
 
 ```bash
 npm run typecheck   # tsc --noEmit（src + tests）
-npm test            # 98 个用例，11 个文件
+npm test            # 112 个用例，12 个文件
 ```
 
 | 文件 | 覆盖 |
@@ -196,6 +212,7 @@ npm test            # 98 个用例，11 个文件
 | `tests/fd.test.ts` | 注册、旗标映射、NUL 输出解析、截断、无效路径／副档名、逾时与失败映射 |
 | `tests/mbpoll.test.ts` | 注册、TCP／RTU 旗标、输出解析、host／装置／数量验证、失败映射 |
 | `tests/mediamtx.test.ts` | 注册、CLI 参数、设定档验证、API URL 与错误映射、帐密遮蔽、真实本机 HTTP 假 API |
+| `tests/addressbook.test.ts` | 內建種子、搜尋分頁、CRUD、merge／replace／dryRun、上限、`.bak` 與來源切換 |
 | `tests/transport.test.ts` | 真实 HTTP 端点、404、DNS rebinding（需裸 http 才能伪造 Host）、真实 stdio 子进程 |
 
 ## Modbus 模块的几个决定
@@ -250,6 +267,15 @@ npm test            # 98 个用例，11 个文件
 - **執行檔解析**：`MEDIAMTX_BIN` → `vendor/mediamtx` 深層搜尋 → PATH；只跑 `--version`／`--help`／`--validate-conf`，不啟動 server、不執行升級檢查。
 - **面板一次畫三塊**：CLI 自檢、設定檔驗證、唯讀查詢；查詢結果依端點渲染成表格（paths／recordings／path configs）或 JSON（單一路徑／全域設定）。
 
+## 地址簿模組的幾個決定
+
+- **內建當種子，可寫副本當工作檔**：讀取順序是 `ADDRESS_BOOK_FILE` → `data/address-book.local.json` → 內建 `data/address-book.json`；寫入永遠只寫可寫副本，內建檔不會被改動。例外的部署方式（外部檔案）用 `ADDRESS_BOOK_FILE` 指定。
+- **原子寫入與 `.bak`**：先寫 `*.tmp` 再 rename，成功前不覆蓋舊檔；上一版複製成 `.bak`。同一 store 的變更走 promise 佇列，兩個請求同時寫不會互相蓋掉。
+- **Zod 補預設，匯入可以只填部分欄位**：缺漏的 `intercom` 子欄位、`publicAlarms`、`baMapping` 都補空值；`baMapping` 的值必須是非負整數。整體上限（100 案場、每場 20,000 mapping）在寫入前檢查。
+- **摘要與全文分開**：`addressbook_list_sites` 只回統計，`addressbook_get_site` 的完整 mapping 放在 structuredContent；文字 render 只給摘要，避免把 1,260 筆警報對照整包塞進 Agent 的上下文。
+- **破壞性操作有標記**：`delete`／`import` 帶 `destructiveHint`，匯入支援 `dryRun`；MCP 客戶端與 Web 面板都能在執行前要求確認。內建檔本身還是最後一道保險。
+- **面板以案場為單位**：左側清單、右側五個分頁（摘要／BA／警報／測試訊框／原始 JSON）；mapping 先在前端篩選、最多渲染 300 列，完整內容留在 JSON 分頁。匯出用瀏覽器下載，匯入提供預覽與套用兩個按鈕。
+
 ## 自动收錄候選 CLI
 
 `automation/` 是「每天找一個熱門、開源、免登入的 CLI」的確定性管線：
@@ -276,10 +302,10 @@ npm run automate:status                   # 已收錄工具與最新報告
 4. 若某个命令只能给其中一侧用（例如面板专属的开关），加 `expose: { mcp: false }` 或 `{ web: false }`；适配层用 `registry.listFor('mcp' | 'web')` 过滤，不要各自判断。
 5. 写测试。MCP 与 HTTP 两侧不用改任何代码。
 
-**工具粒度原则**：每个模块 3~6 个工具。Agent 需要的是「能力」，不是「API 全集」——增删改这类 UI 操作不必暴露给 Agent，摊平几十个工具会直接拉低选择准确率。
+**工具粒度原则**：每个模块 3~6 个工具；資料維護類（如地址簿）可到 8 個，但每個都要有明確用途。Agent 需要的是「能力」，不是「API 全集」——純 UI 操作不必暴露给 Agent，摊平几十个工具会直接拉低选择准确率。
 
 ## 未做的部分
 
-- **Web 前端**：`/api/commands` 与六个面板（`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
+- **Web 前端**：`/api/commands` 与七个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
 - **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。
