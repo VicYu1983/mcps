@@ -12,14 +12,24 @@ import { h, clear, toast } from './dom.js';
 import { createAddressBookView } from './view-addressbook.js';
 import { createBacnetView } from './view-bacnet.js';
 import { createFdView } from './view-fd.js';
+import { createGuideView } from './view-guide.js';
+import { GUIDE_STORE_KEY, GUIDES, GUIDE_ORDER } from './guides.js';
 import { createMbpollView } from './view-mbpoll.js';
 import { createMediamtxView } from './view-mediamtx.js';
 import { createModbusView } from './view-modbus.js';
 import { createMqttxView } from './view-mqttx.js';
 import { createNetscanView } from './view-netscan.js';
 
-/** 面板註冊表：command 前綴 → 模組。 */
+/** 面板註冊表：command 前綴 → 模組。always=true 的頁面不依命令前綴顯示。 */
 const MODULES = [
+  {
+    id: 'guide',
+    icon: 'DOC',
+    title: '使用教學',
+    desc: '八個模組的概觀、前置條件、面板逐步操作、MCP 範例、排錯與安全界線。',
+    always: true,
+    create: createGuideView,
+  },
   {
     id: 'addressbook',
     prefix: 'addressbook_',
@@ -141,8 +151,9 @@ function initTheme() {
 function renderNav() {
   clear(els.nav);
   for (const module of MODULES) {
-    const tools = catalog.filter((command) => command.name.startsWith(module.prefix));
-    if (tools.length === 0) continue; // 伺服器沒掛這個模組就不顯示，避免點進去一片空白
+    const tools = module.always ? [] : catalog.filter((command) => command.name.startsWith(module.prefix));
+    if (!module.always && tools.length === 0) continue; // 伺服器沒掛這個模組就不顯示，避免點進去一片空白
+    const count = module.always ? GUIDE_ORDER.length : tools.length;
     const item = h(
       'button',
       {
@@ -154,7 +165,7 @@ function renderNav() {
       },
       h('span', { class: 'nav-icon' }, module.icon),
       h('span', { class: 'nav-label' }, module.title),
-      h('span', { class: 'nav-badge' }, String(tools.length).padStart(2, '0')),
+      h('span', { class: 'nav-badge' }, String(count).padStart(2, '0')),
     );
     item.addEventListener('click', () => {
       location.hash = `#/${module.id}`;
@@ -188,8 +199,27 @@ function mount(module) {
   els.topbarSide.append(themeButton);
   themeButton.textContent = document.documentElement.dataset.theme === 'light' ? 'NIGHT' : 'DAY';
 
-  const tools = catalog.filter((command) => command.name.startsWith(module.prefix));
-  if (tools.length === 0) {
+  if (!module.always) {
+    const guideButton = h(
+      'button',
+      { class: 'btn btn-sm btn-ghost', type: 'button', id: 'guide-link', title: '查看這個模組的教學' },
+      '教學',
+    );
+    guideButton.addEventListener('click', () => {
+      if (GUIDES[module.id]) {
+        try {
+          localStorage.setItem(GUIDE_STORE_KEY, module.id);
+        } catch {
+          /* 私密模式 */
+        }
+      }
+      location.hash = '#/guide';
+    });
+    els.topbarSide.append(guideButton);
+  }
+
+  const tools = module.always ? catalog : catalog.filter((command) => command.name.startsWith(module.prefix));
+  if (!module.always && tools.length === 0) {
     els.pageEyebrow.textContent = 'SYSTEM / MISSING';
     els.pageTitle.textContent = '模組未載入';
     els.pageDesc.textContent = '伺服器上找不到這個模組的命令。';
@@ -207,7 +237,7 @@ function mount(module) {
     return;
   }
 
-  els.pageEyebrow.textContent = `${module.id.toUpperCase()} / MODULE`;
+  els.pageEyebrow.textContent = module.always ? 'GUIDE / HANDBOOK' : `${module.id.toUpperCase()} / MODULE`;
   els.pageTitle.textContent = module.title;
   els.pageDesc.textContent = module.desc;
   document.title = `MCP Toolbox · ${module.title}`;

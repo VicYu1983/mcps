@@ -2,7 +2,7 @@
 
 MCP + Web 同构工具箱。**一份命令核心，同时驱动 MCP server 与 Web API**，两者永远一致。
 
-当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）、`mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询，8 个工具）与 `bacnet`（包装 bacnet-stack 唯讀 CLI：Who-Is／ReadProperty／EPICS，5 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。
+当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）、`mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询，8 个工具）与 `bacnet`（包装 bacnet-stack 唯讀 CLI：Who-Is／ReadProperty／EPICS，5 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。侧栏另有中央「使用教學」页：八个模块各有概觀、前置条件、面板逐步操作、MCP 范例、排错与安全界限，每個面板顶栏的「教學」按钮可直接跳到对应章节。
 
 ## 为什么长这样
 
@@ -73,6 +73,14 @@ src/
 │       ├── commands.ts 5 个 bacnet_* 工具（Who-Is／ReadProperty／EPICS／版本／说明）
 │       └── index.ts    模块入口（可注入 runner 供测试）
 └── index.ts            入口与 CLI 参数
+
+web/
+├── index.html
+└── assets/
+    ├── app.js             模块导览、hash 路由、顶栏「教學」快捷键
+    ├── guides.js          八份教学内文（静态、对齐实际命令 schema）
+    ├── view-guide.js      中央教学页（左侧索引 + 右侧长文）
+    └── view-*.js          八个模块面板
 
 data/
 └── address-book.json   內建案場種子（4 個案場；可寫副本 address-book.local.json 已 gitignore）
@@ -327,6 +335,6 @@ npm run automate:status                   # 已收錄工具與最新報告
 
 ## 未做的部分
 
-- **Web 前端**：`/api/commands` 与八个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`）已实现；还没有通用表单渲染器，新模块要自己写一页。
+- **Web 前端**：`/api/commands` 与八个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`）已实现；中央教学页（`guides.js` + `view-guide.js`）覆盖八个模块，但还没有通用表单渲染器，新模块要自己写一页面板与一份教学。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
 - **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。
