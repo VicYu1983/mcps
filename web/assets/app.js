@@ -11,14 +11,20 @@ import { fetchCatalog, ApiError } from './api.js';
 import { h, clear, toast } from './dom.js';
 import { createAddressBookView } from './view-addressbook.js';
 import { createBacnetView } from './view-bacnet.js';
+import { createEsphomeView } from './view-esphome.js';
 import { createFdView } from './view-fd.js';
+import { createFfprobeView } from './view-ffprobe.js';
+import { createGo2rtcView } from './view-go2rtc.js';
 import { createGuideView } from './view-guide.js';
 import { GUIDE_STORE_KEY, GUIDES, GUIDE_ORDER } from './guides.js';
+import { createIperf3View } from './view-iperf3.js';
 import { createMbpollView } from './view-mbpoll.js';
 import { createMediamtxView } from './view-mediamtx.js';
 import { createModbusView } from './view-modbus.js';
 import { createMqttxView } from './view-mqttx.js';
 import { createNetscanView } from './view-netscan.js';
+import { createNmapView } from './view-nmap.js';
+import { createSnmpView } from './view-snmp.js';
 
 /** 面板註冊表：command 前綴 → 模組。always=true 的頁面不依命令前綴顯示。 */
 const MODULES = [
@@ -26,7 +32,7 @@ const MODULES = [
     id: 'guide',
     icon: 'DOC',
     title: '使用教學',
-    desc: '八個模組的概觀、前置條件、面板逐步操作、MCP 範例、排錯與安全界線。',
+    desc: '各模組的概觀、前置條件、面板逐步操作、MCP 範例、排錯與安全界線。',
     always: true,
     create: createGuideView,
   },
@@ -93,6 +99,54 @@ const MODULES = [
     title: 'MediaMTX 監看',
     desc: '包裝 MediaMTX CLI 與 Control API：驗證設定檔、唯讀查詢路徑／錄影／設定、掃本機錄影檔回放；寫入設定檔與停止／恢復串流只在面板、且可還原。',
     create: createMediamtxView,
+  },
+  {
+    id: 'iperf3',
+    prefix: 'iperf3_',
+    icon: 'IPF',
+    title: 'iperf3 頻寬',
+    desc: '包裝 esnet iperf3：版本與說明、限時 TCP／UDP 頻寬量測（摘要 Mbps、重傳、jitter／遺失），以及只綁 127.0.0.1 的 loopback 自我測試。',
+    create: createIperf3View,
+  },
+  {
+    id: 'ffprobe',
+    prefix: 'ffprobe_',
+    icon: 'FFP',
+    title: 'ffprobe 串流探測',
+    desc: '包裝 FFprobe：唯讀探測 RTSP／HTTP 串流或本機影音檔，回傳編解碼、解析度、幀率、位元率與音訊軌；URL 密碼會遮罩。',
+    create: createFfprobeView,
+  },
+  {
+    id: 'snmp',
+    prefix: 'snmp_',
+    icon: 'SNM',
+    title: 'SNMP 唯讀查詢',
+    desc: '包裝 net-snmp 的 snmpget／snmpwalk：系統資訊、單一 OID GET 與子樹 WALK；只讀不寫，community 不進回傳。',
+    create: createSnmpView,
+  },
+  {
+    id: 'esphome',
+    prefix: 'esphome_',
+    icon: 'ESP',
+    title: 'ESPHome 設定檢查',
+    desc: '包裝 ESPHome CLI：版本、子指令說明、YAML 驗證與 config hash；不編譯、不燒錄、不使用 --show-secrets。',
+    create: createEsphomeView,
+  },
+  {
+    id: 'nmap',
+    prefix: 'nmap_',
+    icon: 'NMP',
+    title: 'Nmap 區網探索',
+    desc: '包裝 Nmap：版本／說明、本機介面、CIDR 清單展開、區網主機探索與單一設備 TCP 埠檢查；只接受私有／loopback／link-local，最多 /24 與 50 埠。',
+    create: createNmapView,
+  },
+  {
+    id: 'go2rtc',
+    prefix: 'go2rtc_',
+    icon: 'G2R',
+    title: 'go2rtc 串流閘道',
+    desc: '包裝 go2rtc：版本／說明、讀取 API 資訊／串流清單／ONVIF 探索，以及用只綁 127.0.0.1 的暫時實例驗證 streams 設定；不提供 PTZ 或寫入。',
+    create: createGo2rtcView,
   },
 ];
 

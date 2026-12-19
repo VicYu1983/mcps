@@ -17,6 +17,12 @@ export const GUIDE_ORDER = [
   'bacnet',
   'mqttx',
   'mediamtx',
+  'iperf3',
+  'ffprobe',
+  'snmp',
+  'esphome',
+  'nmap',
+  'go2rtc',
 ];
 
 export const GUIDES = {
@@ -751,6 +757,389 @@ export const GUIDES = {
       '帳密會被遮蔽，但輸出與 YAML 預覽仍可能包含串流位址；分享前先確認。',
       '串流預覽只嵌入 MediaMTX 提供的播放頁，面板不代理、不轉碼、不錄製畫面；播放權限仍由 MediaMTX 的認證設定決定。',
       '設定檔驗證與產生器都不會啟動或重啟 MediaMTX；新檔要用啟動參數指定，或自行重啟實例。',
+    ],
+  },
+
+  iperf3: {
+    icon: 'IPF',
+    prefix: 'iperf3_',
+    title: 'iperf3 頻寬量測',
+    tagline: '限時 TCP／UDP 頻寬測試與本機 loopback 自我測試',
+    overview:
+      '包裝 esnet iperf3 CLI：版本、說明、對已跑 iperf3 -s 的目標做限時量測，以及起一台只綁 127.0.0.1 的 one-off server 做自我測試。' +
+      '量測不是寫入指令，但會產生實際流量；時間與位元率都有上限。',
+    prerequisites: [
+      '需要 iperf3 執行檔：放到 .tools/iperf3/、設定 IPERF3_BIN，或讓 PATH 找得到 iperf3。',
+      '目標主機需先執行 iperf3 -s，且控制埠（預設 5201）可連通。',
+      'client 量測秒數 1–30（預設 5）；loopback 1–10（預設 2）；平行串流 1–8。',
+      'UDP 量測建議填 bitrateMbps（上限 100000），否則可能以極高流量送出。',
+    ],
+    steps: [
+      {
+        title: '先確認工具可用',
+        body: '按「版本」與「說明」：只執行 iperf3 --version／--help，不連任何設備。',
+      },
+      {
+        title: '對目標量測',
+        body: '填入目標主機、埠、秒數與協定。反向（-R）改由 server 送給 client。送出後面板顯示 Mbps、重傳次數，UDP 另有 jitter 與遺失率。',
+      },
+      {
+        title: 'loopback 自我測試',
+        body: '使用 127.0.0.1 與本機埠（1024–65535，預設 15201）；系統會起暫時 server、跑完即結束，不連外。',
+      },
+    ],
+    examples: [
+      { tool: 'iperf3_version', note: '不連線，確認 CLI 版本', input: {} },
+      {
+        tool: 'iperf3_client_test',
+        note: '5 秒 TCP 上行量測（需先有 iperf3 -s）',
+        input: { host: '192.168.1.10', port: 5201, durationSec: 5, protocol: 'tcp' },
+      },
+      {
+        tool: 'iperf3_loopback_test',
+        note: '只在本機 127.0.0.1 自我測試',
+        input: { port: 15201, durationSec: 2 },
+      },
+    ],
+    troubleshooting: [
+      {
+        symptom: '回傳 connect-failed 或 no JSON summary',
+        fix: '確認目標已執行 iperf3 -s、控制埠 5201（或指定埠）未被防火牆阻擋，且目標位址正確。',
+      },
+      {
+        symptom: '找不到執行檔（not-found）',
+        fix: '把 iperf3 放進 .tools/iperf3/ 或設定 IPERF3_BIN；可用 scripts/fetch-tool.mjs 安裝。',
+      },
+      {
+        symptom: '量測結果明顯偏低或 UDP 掉包嚴重',
+        fix: 'UDP 請設定合理的 bitrateMbps；TCP 可降低平行串流數或縮短時間，並先排除 Wi-Fi 與交換器瓶頸。',
+      },
+    ],
+    safety: [
+      '量測會產生實際網路流量，只對自己有權測試的設備與網段使用。',
+      'loopback 測試只綁 127.0.0.1，不連外；client 測試的目標由呼叫端指定，請確認授權。',
+      '輸出上限 30000 字元；JSON 摘要以外的原始輸出可能被截斷。',
+    ],
+  },
+
+  ffprobe: {
+    icon: 'FFP',
+    prefix: 'ffprobe_',
+    title: 'ffprobe 串流探測',
+    tagline: '唯讀讀取 RTSP／HTTP 串流與影音檔規格',
+    overview:
+      '包裝 FFprobe：版本、說明、串流摘要與原始 JSON 探測。摘要列出每條軌道的編解碼、解析度、幀率、取樣率／聲道與位元率，以及容器格式。' +
+      'URL 中的密碼在結果與錯誤訊息中都會被遮罩。',
+    prerequisites: [
+      '需要 ffprobe 執行檔：放到 .tools/ffprobe/、設定 FFPROBE_BIN，或讓 PATH 找得到 ffprobe。',
+      'URL 只接受 rtsp／rtsps／http／https／file 或本機路徑；不可以 - 開頭。',
+      '逾時 1–60 秒（預設 10）；RTSP 傳輸可選 tcp（預設）或 udp。',
+      '探測 RTSP 只會建立一次唯讀播放連線並讀取串流資訊，不對設備寫入或控制。',
+    ],
+    steps: [
+      {
+        title: '確認工具版本',
+        body: '按「版本」與「說明」：只執行 ffprobe -version／-h，不連線任何設備。',
+      },
+      {
+        title: '輸入 URL',
+        body: '貼上 rtsp://、rtsps://、http(s):// 或本機檔案路徑。含帳密的 URL 可照貼，結果會把密碼換成 ***。',
+      },
+      {
+        title: '摘要或原始 JSON',
+        body: '「摘要探測」回傳整理後的欄位；「原始 JSON」回傳 ffprobe 的完整輸出，上限 30000 字元，超過會提示改用摘要。',
+      },
+    ],
+    examples: [
+      { tool: 'ffprobe_version', note: '確認 ffprobe 版本', input: {} },
+      {
+        tool: 'ffprobe_probe_stream',
+        note: '唯讀探測攝影機主串流',
+        input: { url: 'rtsp://192.168.1.10:554/stream1', timeoutSec: 10, rtspTransport: 'tcp' },
+      },
+      {
+        tool: 'ffprobe_probe_stream_json',
+        note: '需要完整欄位時使用',
+        input: { url: 'rtsp://user:***@192.168.1.10:554/stream1' },
+      },
+    ],
+    troubleshooting: [
+      {
+        symptom: '探測失敗並顯示逾時或連線錯誤',
+        fix: '確認 URL、帳密、RTSP 路徑與網路可達性；必要時把 rtspTransport 改為 udp 或把 timeoutSec 拉高。',
+      },
+      {
+        symptom: '原始 JSON 超過 30000 字元被拒絕',
+        fix: '改用 ffprobe_probe_stream 取得摘要；真的需要原始 JSON 可先縮小探測範圍或改在本機直接執行 ffprobe。',
+      },
+      {
+        symptom: '錯誤訊息中出現 *** 而不是原始 URL',
+        fix: '這是刻意的密碼遮罩；用原始 URL 在本機重試才能看到完整錯誤。',
+      },
+    ],
+    safety: [
+      '只提供唯讀探測，不對設備寫入、改參數或控制。',
+      'URL 密碼會在結果與錯誤訊息中遮罩；但仍請避免把含帳密的 URL 貼到公開場合。',
+      '原始 JSON 與說明輸出都有 30000 字元上限，逾時最多 60 秒。',
+    ],
+  },
+
+  snmp: {
+    icon: 'SNM',
+    prefix: 'snmp_',
+    title: 'SNMP 唯讀查詢',
+    tagline: 'snmpget／snmpwalk 的系統資訊、GET 與 WALK',
+    overview:
+      '包裝 net-snmp 的 snmpwalk 與 snmpget，只做唯讀查詢：系統資訊（sysDescr／sysName／sysUpTime／sysLocation／sysContact）、單一 OID GET 與子樹 WALK。' +
+      '刻意不提供 snmpset；版本只支援 v1 與 v2c（不支援 v3 認證）。community 只作為 argv 傳入，不會出現在回傳結果。',
+    prerequisites: [
+      '需要 net-snmp 的 snmpwalk／snmpget：放到 .tools/net-snmp/、設定 SNMPWALK_BIN／SNMPGET_BIN，或讓 PATH 找得到。',
+      '版本只接受 1 或 2c（預設 2c）；community 預設 public，不可含控制字元或以 - 開頭。',
+      'OID 只接受數字格式（可省略前導點），例如 1.3.6.1.2.1.1.1.0。',
+      '單次查詢逾時 1–30 秒；輸出上限 30000 字元。',
+    ],
+    steps: [
+      {
+        title: '確認工具版本與說明',
+        body: '「版本」執行 snmpwalk --version；「說明」執行 snmpwalk -h（exit code 1 視為正常）。兩者都不連線。',
+      },
+      {
+        title: '填連線設定',
+        body: '填入設備 IP／主機名稱、版本、埠與逾時；community 留空即用 public。',
+      },
+      {
+        title: '讀取系統資訊或指定 OID',
+        body: '「讀取系統資訊」一次查五個系統 OID；GET 讀單一 OID；WALK 讀整棵子樹，太大時改用較小子樹避免被截斷。',
+      },
+    ],
+    examples: [
+      { tool: 'snmp_version', note: '確認 net-snmp CLI 版本', input: {} },
+      {
+        tool: 'snmp_system_info',
+        note: '查交換器／UPS 的基本身分與開機時間',
+        input: { host: '192.168.1.1', version: '2c', community: 'public' },
+      },
+      {
+        tool: 'snmp_get',
+        note: '讀單一介面計數器',
+        input: { host: '192.168.1.1', oid: '1.3.6.1.2.1.2.2.1.10.1' },
+      },
+      {
+        tool: 'snmp_walk',
+        note: '列出所有介面名稱',
+        input: { host: '192.168.1.1', oid: '1.3.6.1.2.1.2.2.1.2', timeoutSec: 10 },
+      },
+    ],
+    troubleshooting: [
+      {
+        symptom: '查詢逾時或 no response',
+        fix: '確認設備已啟用 SNMP、版本（v1／v2c）與 community 相符、UDP 161（或指定埠）沒有被防火牆阻擋。',
+      },
+      {
+        symptom: '輸出被標記 truncated',
+        fix: 'WALK 的子樹太大。改用更精確的 OID 子樹，或分次 WALK；輸出硬上限為 30000 字元。',
+      },
+      {
+        symptom: '提示 version 或 oid 不合法',
+        fix: '版本只接受 1／2c；OID 需為數字與點的組合（例如 1.3.6.1.2.1.1.1.0）。',
+      },
+    ],
+    safety: [
+      '只有唯讀 GET／WALK，沒有 snmpset 或任何寫入設備的操作。',
+      'community string 不寫進回傳結果或命令摘要；但它在協定上等同明文密碼，請避免在公用場合張貼。',
+      '請只查詢自己有權管理的設備；輸出最多 30000 字元、單次查詢逾時上限 30 秒。',
+    ],
+  },
+
+  esphome: {
+    icon: 'ESP',
+    prefix: 'esphome_',
+    title: 'ESPHome 設定檢查',
+    tagline: '版本、子指令說明、YAML 驗證與 config hash',
+    overview:
+      '包裝 ESPHome CLI 的唯讀／安全操作：版本、子指令說明、以 config --no-defaults 驗證 YAML、以 config-hash 計算設定 hash。' +
+      '不提供 compile／upload／run／logs，也不使用 --show-secrets；錯誤輸出會指出 YAML 行號與原因，方便燒錄前先確認設定。',
+    prerequisites: [
+      '需要 esphome 執行檔：設定 ESPHOME_BIN 或讓 PATH 找得到 esphome（通常由 pip 安裝）。',
+      '驗證方式二選一：本機 .yaml／.yml 路徑（可解析同目錄 secrets.yaml），或直接貼上 YAML 內容（上限 100000 字元，!secret 無法解析）。',
+      '逾時 5–180 秒（預設 60）；輸出上限 30000 字元，ANSI 控制碼會先清除。',
+      '說明工具只顯示 --help，不會執行被查詢的子指令（例如 compile、upload）。',
+    ],
+    steps: [
+      {
+        title: '版本與說明',
+        body: '「版本」執行 esphome version；「查看說明」可選單一子指令（例如 compile 或 upload）只顯示用法，不執行。',
+      },
+      {
+        title: '選擇輸入方式',
+        body: '有實際檔案時選「本機 YAML 檔案路徑」；貼上內容時系統會寫入暫存檔、執行完即刪除。',
+      },
+      {
+        title: '驗證或算 hash',
+        body: '「驗證設定」執行 esphome config --no-defaults；「計算 config hash」執行 esphome config-hash，可與裝置上執行的設定比對。',
+      },
+    ],
+    examples: [
+      { tool: 'esphome_version', note: '確認 ESPHome CLI 版本', input: {} },
+      { tool: 'esphome_help', note: '只看 compile 的用法，不編譯', input: { command: 'compile' } },
+      {
+        tool: 'esphome_config_validate',
+        note: '驗證既有 YAML 檔（可讀取同目錄 secrets.yaml）',
+        input: { configPath: 'C:/esphome/living-room.yaml', timeoutSec: 60 },
+      },
+      {
+        tool: 'esphome_config_hash',
+        note: '貼上內容計算 hash',
+        input: { yamlContent: 'esphome:\n  name: demo\n', timeoutSec: 60 },
+      },
+    ],
+    troubleshooting: [
+      {
+        symptom: '找不到執行檔（not-found）',
+        fix: '設定 ESPHOME_BIN 指向 esphome 執行檔，或確認已用 pip 安裝 esphome 且 PATH 可找到。',
+      },
+      {
+        symptom: '提示設定檔不存在或不是 .yaml/.yml',
+        fix: 'configPath 必須是實際存在的檔案且副檔名為 .yaml 或 .yml；Windows 路徑建議用絕對路徑。',
+      },
+      {
+        symptom: 'YAML 內含 !secret 但驗證失敗',
+        fix: '貼上內容模式沒有 secrets.yaml；改用 configPath 指向實際設定檔，讓 ESPHome 讀取同目錄的 secrets.yaml。',
+      },
+    ],
+    safety: [
+      '只提供版本、說明、驗證與 hash；刻意不提供 compile、upload、run、logs 等編譯／燒錄／控制功能。',
+      '不使用 --show-secrets，輸出維持 ESPHome 預設遮罩；但仍請避免把含敏感資訊的設定貼到公開場合。',
+      '貼上的 YAML 只寫入系統暫存目錄，執行完立即刪除；驗證與 hash 都不會連線或改動設備。',
+    ],
+  },
+
+  nmap: {
+    icon: 'NMP',
+    prefix: 'nmap_',
+    title: 'Nmap 區網探索',
+    tagline: '私有網段的主機探索與單一設備 TCP 埠檢查',
+    overview:
+      '包裝 Nmap CLI 的唯讀／安全操作：版本、說明、本機介面與路由（--iflist）、CIDR 目標展開（-sL -n）、區網主機探索（-sn -n）與單一設備 TCP connect scan（-sT -Pn -n）。' +
+      '安全限制寫死：目標只接受私有／loopback／link-local IP 或 /24（IPv6 /120）以內 CIDR；不提供 UDP、OS 偵測、版本偵測或 NSE 腳本。',
+    prerequisites: [
+      '需要 nmap 執行檔：放到 .tools/nmap/、設定 NMAP_BIN，或讓 PATH 找得到 nmap。',
+      '目標只接受私有／loopback／link-local 網段；公網位址與主機名稱一律拒絕。',
+      'CIDR 最大 /24（IPv4）或 /120（IPv6）；埠檢查只接受單一 IP 與 1–50 個 TCP 埠。',
+      '逾時 5–300 秒（預設 60）；輸出上限 30000 字元。',
+    ],
+    steps: [
+      {
+        title: '確認本機介面與工具',
+        body: '先按「版本」、「說明」與「本機介面」：--iflist 只列本機網卡與路由，不送封包。',
+      },
+      {
+        title: '先展開目標清單',
+        body: '填入 CIDR 後按「列出目標清單」：-sL -n 只展開會碰到的 IP，不送探測封包，適合掃描前確認範圍。',
+      },
+      {
+        title: '探索或檢查埠',
+        body: '「區網主機探索」用 -sn -n 找存活主機；「檢查 TCP 埠」用 -sT -Pn -n 對單一設備量測指定埠（例如 80、554、502、1883、8000、37777）。',
+      },
+    ],
+    examples: [
+      { tool: 'nmap_version', note: '確認 Nmap 版本，不掃描', input: {} },
+      { tool: 'nmap_interface_list', note: '列出本機介面與路由', input: {} },
+      { tool: 'nmap_list_targets', note: '展開 /24 會掃到的 IP 清單（不送封包）', input: { target: '192.168.1.0/24' } },
+      { tool: 'nmap_host_discovery', note: '找區網存活設備', input: { target: '192.168.1.0/24', timeoutSec: 60 } },
+      {
+        tool: 'nmap_port_check',
+        note: '檢查一台攝影機／控制器的常見 TCP 埠',
+        input: { target: '192.168.1.64', ports: [80, 554, 8000, 37777] },
+      },
+    ],
+    troubleshooting: [
+      {
+        symptom: '要求被拒絕：只允許私有／loopback／link-local',
+        fix: '目標必須是 10/8、172.16/12、192.168/16、127/8、169.254/16（或 IPv6 ULA／link-local／::1）；不支援公網與主機名稱。',
+      },
+      {
+        symptom: 'CIDR 範圍太大',
+        fix: '最大 /24（IPv4）或 /120（IPv6）。把網段切小，例如 /23 拆成兩個 /24 分別掃。',
+      },
+      {
+        symptom: '找不到存活主機或埠全關',
+        fix: '確認目標網段與本機介面相符、沒有 VLAN 隔離或防火牆；部分設備會擋 ping 但仍有開放埠，可直接用埠檢查。',
+      },
+      {
+        symptom: '埠檢查被拒：target 需為單一 IP',
+        fix: 'nmap_port_check 只接受單一 IP（或 /32）；不要填 CIDR。埠最多 50 個。',
+      },
+    ],
+    safety: [
+      '只掃描自己有權管理的網段；掃描會對目標送封包，可能觸發 IDS 或資安告警。',
+      '只提供 TCP connect scan；不提供 UDP、OS 偵測、版本偵測、NSE 腳本或漏洞掃描，也不會寫入設備。',
+      '私有網段限制、/24 上限、50 埠上限與逾時上限都寫死在程式碼，呼叫端無法放寬。',
+    ],
+  },
+
+  go2rtc: {
+    icon: 'G2R',
+    prefix: 'go2rtc_',
+    title: 'go2rtc 串流閘道',
+    tagline: '讀取 API／串流清單、ONVIF 探索與 streams 設定驗證',
+    overview:
+      '包裝 go2rtc（RTSP／ONVIF 攝影機串流閘道）：版本、說明、讀取已啟動實例的 /api、/api/streams 與 /api/onvif，以及用只綁 127.0.0.1 的暫時實例驗證 streams 設定。' +
+      'API 只允許 loopback／私有 IP；設定驗證只接受 rtsp／rtsps／onvif／http／https 來源，拒絕 exec／ffmpeg 等可執行指令來源；URL 密碼會遮罩。',
+    prerequisites: [
+      '需要 go2rtc 執行檔：放到 .tools/go2rtc/、設定 GO2RTC_BIN，或讓 PATH 找得到 go2rtc。',
+      'API 查詢需要一個已啟動的 go2rtc；baseUrl 只接受 loopback／私有／link-local IP，預設 http://127.0.0.1:1984。',
+      '設定驗證的 streams 為 1–64 筆「名稱 → URL」，URL scheme 只接受 http／https／onvif／rtsps／rtsp。',
+      '逾時 3–120 秒（預設 15）；輸出上限 30000 字元。',
+    ],
+    steps: [
+      {
+        title: '版本與說明',
+        body: '按「版本」執行 go2rtc -version；按「說明」執行 go2rtc --help。兩者都不啟動服務。',
+      },
+      {
+        title: '讀取已啟動實例',
+        body: '填入 baseUrl 與逾時，然後按「API 資訊」、「串流清單」或「ONVIF 探索」。後者走 /api/onvif（WS-Discovery multicast），需在與攝影機同一區網的主機上執行。',
+      },
+      {
+        title: '驗證 streams 設定',
+        body: '在文字框輸入 JSON（名稱 → URL）。系統會起暫時 go2rtc（api／rtsp／webrtc 都只綁 127.0.0.1），查完 /api/streams 後立即關閉；不會真的拉流，也不會控制攝影機。',
+      },
+    ],
+    examples: [
+      { tool: 'go2rtc_version', note: '確認 go2rtc 版本，不啟動服務', input: {} },
+      { tool: 'go2rtc_api_info', note: '讀取本機 go2rtc 的 /api', input: { baseUrl: 'http://127.0.0.1:1984', timeoutSec: 15 } },
+      { tool: 'go2rtc_list_streams', note: '列出已設定串流與生產者／消費者', input: { baseUrl: 'http://127.0.0.1:1984' } },
+      { tool: 'go2rtc_onvif_discover', note: '在區網主機上觸發 ONVIF 探索', input: { baseUrl: 'http://192.168.1.10:1984' } },
+      {
+        tool: 'go2rtc_validate_config',
+        note: '用暫時實例驗證 streams 設定能否載入',
+        input: { streams: { cam1: 'rtsp://192.168.1.64:554/stream1' }, timeoutSec: 15 },
+      },
+    ],
+    troubleshooting: [
+      {
+        symptom: '連不上 API（connect-failed）',
+        fix: '確認該主機的 go2rtc 已啟動、baseUrl 的 IP 與埠正確、API 監聽位址允許連線；不可使用主機名稱或公網 IP。',
+      },
+      {
+        symptom: '提示 scheme 不允許',
+        fix: '只接受 rtsp／rtsps／onvif／http／https；exec、ffmpeg 等可執行指令來源會被拒絕，這是刻意的安全限制。',
+      },
+      {
+        symptom: '設定驗證逾時或暫時實例啟動失敗',
+        fix: '檢查 streams 名稱與 URL 是否正確、來源是否可解析；錯誤輸出中的 URL 密碼已遮罩。必要時把 timeoutSec 拉高（最多 120 秒）。',
+      },
+      {
+        symptom: 'ONVIF 探索找不到攝影機',
+        fix: '探索使用 multicast，需在與攝影機同一區網的主機上執行；跨 VLAN／VPN 通常收不到回應。',
+      },
+    ],
+    safety: [
+      'API 只連 loopback／私有／link-local IP；設定驗證的暫時實例只綁 127.0.0.1 且查完即關閉。',
+      '不提供 PTZ 或任何寫入／控制攝影機的操作；設定驗證不拉流、不錄影。',
+      '只接受 rtsp／rtsps／onvif／http／https 來源，拒絕 exec／ffmpeg 等可執行指令。',
+      '結果與錯誤訊息中的 URL 密碼會遮罩；輸出上限 30000 字元。',
     ],
   },
 };

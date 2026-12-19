@@ -6,10 +6,11 @@
         "type": "local",
         "command": [
           "node",
-          "C:/Users/final/Documents/vic/mcps/dist/index.js",
+          "dist/index.js",
           "--http",
           "--open",
-          "--port", "3777"
+          "--port",
+          "3777"
         ]
       }
     }

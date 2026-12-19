@@ -2,7 +2,7 @@
 
 MCP + Web 同构工具箱。**一份命令核心，同时驱动 MCP server 与 Web API**，两者永远一致。
 
-当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）、`mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询＋扫描本机录像档，9 个 MCP 工具，外加面板限定的设定产生器、停止／恢复串流、内建 WebRTC 播放页的 iframe 预览与支援 Range 的录像回放）与 `bacnet`（包装 bacnet-stack 唯讀 CLI：Who-Is／ReadProperty／EPICS，5 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。侧栏另有中央「使用教學」页：八个模块各有概觀、前置条件、面板逐步操作、MCP 范例、排错与安全界限，每個面板顶栏的「教學」按钮可直接跳到对应章节。
+当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）、`mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询＋扫描本机录像档，9 个 MCP 工具，外加面板限定的设定产生器、停止／恢复串流、内建 WebRTC 播放页的 iframe 预览与支援 Range 的录像回放）、`bacnet`（包装 bacnet-stack 唯讀 CLI：Who-Is／ReadProperty／EPICS，5 个工具）、`iperf3`（包装 iperf3 CLI：限时 TCP／UDP 频宽量测与 loopback 自我测试，4 个工具）、`ffprobe`（包装 ffprobe：唯讀探测 RTSP／HTTP 串流与影音档，密码遮罩，4 个工具）、`snmp`（包装 net-snmp snmpget／snmpwalk：系统资讯、单 OID GET 与子树 WALK，community 不外泄，5 个工具）、`esphome`（包装 ESPHome CLI：版本、子指令说明、YAML 验证与 config hash，不编译／烧录／控制设备，4 个工具）、`nmap`（包装 Nmap：本机介面、私有 CIDR 清单、区网主机探索与单机 TCP 埠检查，6 个工具）与 `go2rtc`（包装 go2rtc：API 资讯／串流清单／ONVIF 探索与只绑 loopback 的暂时实例设定验证，6 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。侧栏另有中央「使用教學」页：十四个模块各有概觀、前置条件、面板逐步操作、MCP 范例、排错与安全界限，每個面板顶栏的「教學」按钮可直接跳到对应章节。
 
 ## 为什么长这样
 
@@ -30,6 +30,8 @@ src/
 ├── core/
 │   ├── command.ts      defineCommand()：zod schema + annotations + handler
 │   ├── registry.ts     注册表（重名立即报错，稳定排序）
+│   ├── cli.ts          外部 CLI 执行层：runTool／resolveToolBinary／最小環境
+│   ├── tool-cli.ts     第三方 CLI 模块共用外壳（ToolCli、cliFailure、limitText）
 │   └── errors.ts       ToolboxError：一个错误码 → MCP / HTTP 两种形态
 ├── runtime/
 │   ├── jobs.ts         JobManager：长时任务的 jobId + 轮询 + 超时 + 回收
@@ -69,19 +71,43 @@ src/
 │   │   ├── config-writer.ts 面板限定：结构字段→YAML、受管目录、验证／备份／原子替换
 │   │   ├── commands.ts 8 个唯讀工具 + 1 个面板限定写入器
 │   │   └── index.ts    模块入口（可注入 runner／fetcher 供测试）
-│   └── bacnet/
-│       ├── cli.ts      bacwi／bacrp／bacepics 定位与调用（BACNET_IFACE／BACNET_IP_PORT）
-│       ├── commands.ts 5 个 bacnet_* 工具（Who-Is／ReadProperty／EPICS／版本／说明）
-│       └── index.ts    模块入口（可注入 runner 供测试）
+│   ├── bacnet/
+│   │   ├── cli.ts      bacwi／bacrp／bacepics 定位与调用（BACNET_IFACE／BACNET_IP_PORT）
+│   │   ├── commands.ts 5 个 bacnet_* 工具（Who-Is／ReadProperty／EPICS／版本／说明）
+│   │   └── index.ts    模块入口（可注入 runner 供测试）
+│   ├── iperf/
+│   │   ├── cli.ts      iperf3 定位、量测与 127.0.0.1 one-off server 生命周期
+│   │   ├── commands.ts 4 个 iperf3_* 工具（版本／说明／限时量测／loopback 自我测试）
+│   │   └── index.ts    模块入口（可注入 runner／serverStarter 供测试）
+│   ├── ffprobe/
+│   │   ├── cli.ts      ffprobe 定位与调用
+│   │   ├── commands.ts 4 个 ffprobe_* 工具（唯讀探測、摘要解析与 URL 密码遮罩）
+│   │   └── index.ts    模块入口（可注入 runner 供测试）
+│   ├── snmp/
+│   │   ├── cli.ts      snmpwalk／snmpget 定位与调用
+│   │   ├── commands.ts 5 个 snmp_* 工具（版本／说明／系统资讯／GET／WALK）
+│   │   └── index.ts    模块入口（可注入 runner 供测试）
+│   ├── esphome/
+│   │   ├── cli.ts      esphome 定位与调用（仅 version／--help／config／config-hash）
+│   │   ├── commands.ts 4 个 esphome_* 工具（YAML 验证、hash、ANSI 清除、暂存档清理）
+│   │   └── index.ts    模块入口（可注入 runner 供测试）
+│   ├── nmap/
+│   │   ├── cli.ts      nmap 定位与调用
+│   │   ├── commands.ts 6 个 nmap_* 工具（私有 CIDR 验证、CIDR 正规化、埠清单）
+│   │   └── index.ts    模块入口（可注入 runner 供测试）
+│   └── go2rtc/
+│       ├── cli.ts      go2rtc 定位、暂时实例验证（只绑 127.0.0.1）
+│       ├── commands.ts 6 个 go2rtc_* 工具（API 查询、来源白名单、密碼遮罩）
+│       └── index.ts    模块入口（可注入 runner／validator／fetcher 供测试）
 └── index.ts            入口与 CLI 参数
 
 web/
 ├── index.html
 └── assets/
     ├── app.js             模块导览、hash 路由、顶栏「教學」快捷键
-    ├── guides.js          八份教学内文（静态、对齐实际命令 schema）
+    ├── guides.js          十四份教学内文（静态、对齐实际命令 schema）
     ├── view-guide.js      中央教学页（左侧索引 + 右侧长文）
-    └── view-*.js          八个模块面板
+    └── view-*.js          十四个模块面板
 
 data/
 └── address-book.json   內建案場種子（4 個案場；可寫副本 address-book.local.json 已 gitignore）
@@ -189,6 +215,35 @@ MCP 客户端配置（Claude Desktop / Cursor 等）：
 | `bacnet_whois` | 只读 | 广播／定向 Who-Is（bacwi）：实例范围、等待 I-Am 时间 |
 | `bacnet_read_property` | 只读 | bacrp ReadProperty：设备实例、物件型别／实例、属性、阵列索引 |
 | `bacnet_epics` | 只读 | bacepics 物件／属性清单；可只列 Device 物件，输出上限 30000 字符 |
+| `iperf3_version` | 只读 | iperf3 CLI 版本，不连设备 |
+| `iperf3_help` | 只读 | `iperf3 --help`，不连设备 |
+| `iperf3_client_test` | 写入流量 | 对已跑 `iperf3 -s` 的主机做 1–30 秒 TCP／UDP 量测：Mbps、重传、jitter／遗失率；可反向、平行 1–8、bitrateMbps 上限 100000 |
+| `iperf3_loopback_test` | 写入流量 | 起只绑 127.0.0.1 的暂时 server，对 loopback 做 1–10 秒自我测试后关闭 |
+| `ffprobe_version` | 只读 | ffprobe 版本，不连设备 |
+| `ffprobe_help` | 只读 | `ffprobe -h`，不连设备 |
+| `ffprobe_probe_stream` | 只读 | 探测 RTSP／HTTP 串流或本机影音档，回传编解码、解析度、帧率、取样率／声道、位元率与容器格式；URL 密码遮罩 |
+| `ffprobe_probe_stream_json` | 只读 | 同上但回传原始 ffprobe JSON；超过 30000 字符会拒绝，密码遮罩 |
+| `snmp_version` | 只读 | snmpwalk 版本，不连设备 |
+| `snmp_help` | 只读 | `snmpwalk -h`，不连设备（exit 1 视为成功） |
+| `snmp_system_info` | 只读 | snmpget 五个系统 OID：sysDescr／sysName／sysUpTime／sysLocation／sysContact |
+| `snmp_get` | 只读 | snmpget 单一数字 OID；版本 1／2c、community 默认 public |
+| `snmp_walk` | 只读 | snmpwalk 一棵 OID 子树；输出上限 30000 字符 |
+| `esphome_version` | 只读 | ESPHome CLI 版本，不连设备 |
+| `esphome_help` | 只读 | `esphome --help` 或单一子指令 `--help`；只显示用法，不执行子指令 |
+| `esphome_config_validate` | 只读 | `esphome config --no-defaults` 验证 YAML（yamlContent 写暂存档或 configPath）；不编译／烧录 |
+| `esphome_config_hash` | 只读 | `esphome config-hash` 计算设定 hash；不使用 `--show-secrets` |
+| `nmap_version` | 只读 | Nmap 版本，不扫描 |
+| `nmap_help` | 只读 | `nmap --help`，不扫描 |
+| `nmap_interface_list` | 只读 | `nmap --iflist` 本机网卡与路由，不送探测量 |
+| `nmap_list_targets` | 只读 | `nmap -sL -n` 展开私有 CIDR 目标清单（最多 /24、IPv6 /120），不送探测量 |
+| `nmap_host_discovery` | 只读（送探测） | `nmap -sn -n` 区网存活主机探索；只接受私有／loopback／link-local CIDR |
+| `nmap_port_check` | 只读（送探测） | `nmap -sT -Pn -n` 单一设备 TCP 埠检查；1–50 个埠、单 IP（或 /32、/128） |
+| `go2rtc_version` | 只读 | go2rtc 版本，不启动服务 |
+| `go2rtc_help` | 只读 | `go2rtc --help`，不启动服务 |
+| `go2rtc_api_info` | 只读 | GET `/api`：版本、revision、RTSP 监听位址；baseUrl 只允许 loopback／私有 IP，默认 `http://127.0.0.1:1984` |
+| `go2rtc_list_streams` | 只读 | GET `/api/streams`：已设定串流、producers／consumers；URL 密码遮罩 |
+| `go2rtc_onvif_discover` | 只读 | GET `/api/onvif`：触发 ONVIF WS-Discovery（multicast），需在区网主机上执行 |
+| `go2rtc_validate_config` | 只读 | 以只绑 127.0.0.1 的暂时 go2rtc 实例验证 streams（1–64 笔）；只接受 rtsp／rtsps／onvif／http／https，拒绝 exec／ffmpeg |
 
 ### 为什么 start 不阻塞
 
@@ -217,7 +272,7 @@ MCP 客户端的 `tools/call` 超时不可控（Claude Desktop 常见 60s，Curs
 
 ```bash
 npm run typecheck   # tsc --noEmit（src + tests）
-npm test            # 121 个用例，13 个文件
+npm test            # 136 个用例，21 个文件
 ```
 
 | 文件 | 覆盖 |
@@ -234,6 +289,13 @@ npm test            # 121 个用例，13 个文件
 | `tests/mediamtx.test.ts` | 注册、CLI 参数、设定档验证、产生器路径防护／验证／备份／覆写、停止／恢复快照与失败回滚、录像目录扫描与档案白名单、`/media/recordings` 的 Range／HEAD／穿越防护、API URL 与错误映射、帐密遮蔽、真实本机 HTTP 假 API |
 | `tests/addressbook.test.ts` | 內建種子、搜尋分頁、CRUD、merge／replace／dryRun、上限、`.bak` 與來源切換 |
 | `tests/bacnet.test.ts` | 注册、Who-Is／ReadProperty／EPICS 参数、EPICS 截断、验证与错误映射 |
+| `tests/iperf.test.ts` | 注册、版本／说明、client 参数与 JSON 摘要、UDP／反向／平行、loopback 暂时 server 清理、错误映射 |
+| `tests/ffprobe.test.ts` | 注册、URL 验证与遮罩、RTSP 参数、摘要解析、原始 JSON 上限、失败遮罩 |
+| `tests/snmp.test.ts` | 注册、版本／说明、system／get／walk 参数、community 不外泄、输出截断与逾时映射 |
+| `tests/esphome.test.ts` | 注册、ANSI 清除、子指令白名单、暂存档写入与清理、configPath 验证、失败映射 |
+| `tests/nmap.test.ts` | 注册、私有目标限制、CIDR 正规化、主机探索、埠检查、逾时与错误映射 |
+| `tests/go2rtc.test.ts` | 注册、API 私有位址限制与密碼遮罩、暂时实例验证、来源白名单、失败映射 |
+| `tests/cli.test.ts` / `tests/fetch-tool.test.ts` | 外部 CLI 执行层、最小环境、二进制解析与 SHA256 下载验证 |
 | `tests/transport.test.ts` | 真实 HTTP 端点、404、DNS rebinding（需裸 http 才能伪造 Host）、真实 stdio 子进程 |
 
 ## Modbus 模块的几个决定
@@ -316,6 +378,16 @@ npm test            # 121 个用例，13 个文件
 - **EPICS 一律截斷**：輸出超過 30000 字元就截斷並標 `truncated: true`、`totalChars`；完整清單請縮小 `deviceOnly` 範圍或直接用 CLI，避免把整包物件樹塞進 Agent 上下文。
 - **面板分四個頁籤共用一組連線參數**：MAC／dnet／介面／本機埠／逾時只填一次，Who-Is、ReadProperty、EPICS、CLI 檢查共用；掛載時靜默跑 `bacnet_version`，CLI 未就緒只在狀態列提示，不讓整個面板失敗。
 
+## iperf3／ffprobe／SNMP／ESPHome／Nmap／go2rtc 模組的幾個決定
+
+- **共用 CLI 外殼**：六個模組都走 `src/core/tool-cli.ts`（`ToolCli`、`cliFailure`、`limitText`），執行檔解析順序一律是模組 `*_BIN` 環境變數 → `.tools/<slug>/` → PATH；子程序環境用 `minimalChildEnv()`，不繼承宿主 token 或敏感變數。
+- **iperf3 只做限時量測**：client 秒數 1–30、loopback 1–10、平行串流 1–8、bitrate 上限 100000 Mbps；host 不接受 `-` 開頭或空白。loopback 只起 `iperf3 -s -1` 暫時 server、client 固定連 `127.0.0.1`，結束一定回收子程序；量測摘要有解析才回成功，JSON `error` 轉 `connect-failed`。
+- **ffprobe 一律唯讀且遮罩密碼**：只接受 rtsp／rtsps／http／https／file 或本機路徑，逾時 1–60 秒；`rtspTransport` 只影響 RTSP(S)。摘要與錯誤輸出都會把 URL 密碼換成 `***`；原始 JSON 模式在序列化超過 30000 字元時直接拒絕，避免悄悄截斷成無效 JSON。
+- **SNMP 沒有 snmpset**：只包 `snmpget`／`snmpwalk`，版本限 1／2c（不支援 v3），community 只作 argv 傳入、不出現在結果或摘要；OID 只接受數字格式且去前導點。系統資訊一次查五個系統 OID，walk 逾時比 get 多 25 秒、輸出上限 30000 字元；文字含 timeout／no response 轉 `timeout`。
+- **ESPHome 不編譯也不讀密鑰**：只提供 version、`--help`、`config --no-defaults`、`config-hash`；子指令說明走白名單且只執行 `<command> --help`，不執行該子指令。`yamlContent` 會寫入系統暫存目錄、以該目錄為 cwd 執行後立即刪除；`configPath` 必須存在且為 `.yaml`/`.yml`。輸出清除 ANSI 控制碼，不使用 `--show-secrets`。
+- **Nmap 安全限制寫死**：目標只接受私有／loopback／link-local IP 或 CIDR，範圍最大 /24（IPv4）／/120（IPv6）；`nmap_port_check` 只接受單一 IP（或 /32、/128）與 1–50 個埠。只提供 `-sL`、`-sn`、`-sT -Pn -n` 子集，不提供 UDP、OS／版本偵測、NSE 腳本或輸出檔；目標會正規化成網路位址（例如 `192.168.1.5/24` → `192.168.1.0/24`），不帶斜線時維持單一 IP。
+- **go2rtc 只連私有位址且不控制設備**：API 查詢的 `baseUrl` 必須是 http(s) + loopback／私有／link-local IP（不接受主機名稱），預設 `http://127.0.0.1:1984`；錯誤與回應中的 URL 密碼遮罩。`go2rtc_validate_config` 只接受 `rtsp`／`rtsps`／`onvif`／`http`／`https` 來源（拒絕 `exec`／`ffmpeg` 等可執行指令），以只綁 `127.0.0.1` 的暫時實例驗證設定，查完即關閉，不拉流也不提供 PTZ／寫入。
+
 ## 自动收錄候選 CLI
 
 `automation/` 是「每天找一個熱門、開源、免登入的 CLI」的確定性管線：
@@ -346,6 +418,6 @@ npm run automate:status                   # 已收錄工具與最新報告
 
 ## 未做的部分
 
-- **Web 前端**：`/api/commands` 与八个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`）已实现；中央教学页（`guides.js` + `view-guide.js`）覆盖八个模块，但还没有通用表单渲染器，新模块要自己写一页面板与一份教学。
+- **Web 前端**：`/api/commands` 与十四个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`、`view-iperf3.js`、`view-ffprobe.js`、`view-snmp.js`、`view-esphome.js`、`view-nmap.js`、`view-go2rtc.js`）已实现；中央教学页（`guides.js` + `view-guide.js`）覆盖十四个模块，但还没有通用表单渲染器，新模块要自己写一页面板与一份教学。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
 - **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。

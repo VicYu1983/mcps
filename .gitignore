@@ -15,3 +15,4 @@ auto.crt
 auto.key
 recordings/
 .screens/
+.tools/

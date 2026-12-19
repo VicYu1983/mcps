@@ -9,12 +9,18 @@ import type { CommandRegistry } from '../core/registry.js'
 import type { JobManager } from '../runtime/jobs.js'
 import { createAddressBookModule, type AddressBookModuleOptions } from './addressbook/index.js'
 import { createBacnetModule, type BacnetModuleOptions } from './bacnet/index.js'
+import { createEsphomeModule, type EsphomeModuleOptions } from './esphome/index.js'
 import { createFdModule, type FdModuleOptions } from './fd/index.js'
+import { createFfprobeModule, type FfprobeModuleOptions } from './ffprobe/index.js'
+import { createGo2rtcModule, type Go2rtcModuleOptions } from './go2rtc/index.js'
+import { createIperfModule, type IperfModuleOptions } from './iperf/index.js'
 import { createMbpollModule, type MbpollModuleOptions } from './mbpoll/index.js'
 import { createMediamtxModule, type MediamtxModuleOptions } from './mediamtx/index.js'
+import { createNmapModule, type NmapModuleOptions } from './nmap/index.js'
 import { createModbusModule, type ModbusModuleOptions } from './modbus/index.js'
 import { createMqttxModule, type MqttxModuleOptions } from './mqttx/index.js'
 import { createNetscanModule, type NetscanModuleOptions } from './netscan/index.js'
+import { createSnmpModule, type SnmpModuleOptions } from './snmp/index.js'
 
 export interface ModuleDeps {
   jobs: JobManager
@@ -29,6 +35,12 @@ export interface ModuleOverrides {
   mbpoll?: MbpollModuleOptions
   addressbook?: AddressBookModuleOptions
   bacnet?: BacnetModuleOptions
+  iperf?: IperfModuleOptions
+  ffprobe?: FfprobeModuleOptions
+  snmp?: SnmpModuleOptions
+  esphome?: EsphomeModuleOptions
+  nmap?: NmapModuleOptions
+  go2rtc?: Go2rtcModuleOptions
 }
 
 export interface LoadedModules {
@@ -41,6 +53,12 @@ export interface LoadedModules {
   mbpoll: ReturnType<typeof createMbpollModule>
   addressbook: ReturnType<typeof createAddressBookModule>
   bacnet: ReturnType<typeof createBacnetModule>
+  iperf: ReturnType<typeof createIperfModule>
+  ffprobe: ReturnType<typeof createFfprobeModule>
+  snmp: ReturnType<typeof createSnmpModule>
+  esphome: ReturnType<typeof createEsphomeModule>
+  nmap: ReturnType<typeof createNmapModule>
+  go2rtc: ReturnType<typeof createGo2rtcModule>
 }
 
 export function loadModules(
@@ -56,6 +74,12 @@ export function loadModules(
   const mbpoll = createMbpollModule({ ...overrides.mbpoll })
   const addressbook = createAddressBookModule({ ...overrides.addressbook })
   const bacnet = createBacnetModule({ ...overrides.bacnet })
+  const iperf = createIperfModule({ ...overrides.iperf })
+  const ffprobe = createFfprobeModule({ ...overrides.ffprobe })
+  const snmp = createSnmpModule({ ...overrides.snmp })
+  const esphome = createEsphomeModule({ ...overrides.esphome })
+  const nmap = createNmapModule({ ...overrides.nmap })
+  const go2rtc = createGo2rtcModule({ ...overrides.go2rtc })
   registry.register(...(netscan.commands as AnyCommand[]))
   registry.register(...(modbus.commands as AnyCommand[]))
   registry.register(...(mqttx.commands as AnyCommand[]))
@@ -64,5 +88,11 @@ export function loadModules(
   registry.register(...(mbpoll.commands as AnyCommand[]))
   registry.register(...(addressbook.commands as AnyCommand[]))
   registry.register(...(bacnet.commands as AnyCommand[]))
-  return { netscan, modbus, mqttx, fd, mediamtx, mbpoll, addressbook, bacnet }
+  registry.register(...(iperf.commands as AnyCommand[]))
+  registry.register(...(ffprobe.commands as AnyCommand[]))
+  registry.register(...(snmp.commands as AnyCommand[]))
+  registry.register(...(esphome.commands as AnyCommand[]))
+  registry.register(...(nmap.commands as AnyCommand[]))
+  registry.register(...(go2rtc.commands as AnyCommand[]))
+  return { netscan, modbus, mqttx, fd, mediamtx, mbpoll, addressbook, bacnet, iperf, ffprobe, snmp, esphome, nmap, go2rtc }
 }
