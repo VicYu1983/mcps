@@ -2,7 +2,7 @@
 
 MCP + Web 同构工具箱。**一份命令核心，同时驱动 MCP server 与 Web API**，两者永远一致。
 
-当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）、`mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询＋扫描本机录像档，9 个 MCP 工具，外加面板限定的设定产生器、停止／恢复串流、内建 WebRTC 播放页的 iframe 预览与支援 Range 的录像回放）、`bacnet`（包装 bacnet-stack 唯讀 CLI：Who-Is／ReadProperty／EPICS，5 个工具）、`iperf3`（包装 iperf3 CLI：限时 TCP／UDP 频宽量测与 loopback 自我测试，4 个工具）、`ffprobe`（包装 ffprobe：唯讀探测 RTSP／HTTP 串流与影音档，密码遮罩，4 个工具）、`snmp`（包装 net-snmp snmpget／snmpwalk：系统资讯、单 OID GET 与子树 WALK，community 不外泄，5 个工具）、`esphome`（包装 ESPHome CLI：版本、子指令说明、YAML 验证与 config hash，不编译／烧录／控制设备，4 个工具）、`nmap`（包装 Nmap：本机介面、私有 CIDR 清单、区网主机探索与单机 TCP 埠检查，6 个工具）与 `go2rtc`（包装 go2rtc：API 资讯／串流清单／ONVIF 探索与只绑 loopback 的暂时实例设定验证，6 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。侧栏另有中央「使用教學」页：十四个模块各有概觀、前置条件、面板逐步操作、MCP 范例、排错与安全界限，每個面板顶栏的「教學」按钮可直接跳到对应章节。
+当前实现：`addressbook`（案場地址簿：內建種子＋可寫覆寫，讀／寫／匯入／匯出，8 个工具）、`netscan`（IPv4 网段扫描，4 个工具）、`modbus`（Modbus TCP 读写台）、`mqttx`（包装官方 MQTTX CLI：发布／单次订阅，4 个工具）、`fd`（包装 fd CLI：唯讀檔案／目錄搜尋，2 个工具）、`mbpoll`（包装 mbpoll CLI：Modbus TCP／RTU 单次读取，4 个工具）、`mediamtx`（包装 MediaMTX CLI + Control API：验证配置文件与唯讀查询＋扫描本机录像档，9 个 MCP 工具，外加面板限定的设定产生器、停止／恢复串流、内建 WebRTC 播放页的 iframe 预览与支援 Range 的录像回放）、`bacnet`（包装 bacnet-stack 唯讀 CLI：Who-Is／ReadProperty／EPICS，5 个工具）、`iperf3`（包装 iperf3 CLI：限时 TCP／UDP 频宽量测与 loopback 自我测试，4 个工具）、`ffprobe`（包装 ffprobe：唯讀探测 RTSP／HTTP 串流与影音档，密码遮罩，4 个工具）、`snmp`（包装 net-snmp snmpget／snmpwalk：系统资讯、单 OID GET 与子树 WALK，community 不外泄，5 个工具）、`esphome`（包装 ESPHome CLI：版本、子指令说明、YAML 验证与 config hash，不编译／烧录／控制设备，4 个工具）、`nmap`（包装 Nmap：本机介面、私有 CIDR 清单、区网主机探索与单机 TCP 埠检查，6 个工具）、`go2rtc`（包装 go2rtc：API 资讯／串流清单／ONVIF 探索与只绑 loopback 的暂时实例设定验证，6 个工具）、`node-red`（Node-RED：CLI 自檢、Admin API 唯讀查詢、safe-mode 驗證與需 `confirm=true` 的部署／新增／刪除／觸發 inject，12 个工具）、`xknx`（KNX 唯讀：閘道掃描、群組唯讀讀取、離線 DPT 解碼與位址解析，6 个工具）与 `mosquitto`（Mosquitto 唯讀：版本／說明、設定驗證、$SYS、單次訂閱與 topic filter 比對，7 个工具），双传输（stdio + streamable HTTP）。Modbus MCP 端沿用 DSH 插件的单一 `modbus_poll` action-dispatch 介面；Web 面板仍通过同一命令核心调用。其余面板同样与 Agent 共用同一组命令。侧栏另有中央「使用教學」页：十七个模块各有概觀、前置条件、面板逐步操作、MCP 范例、排错与安全界限，每個面板顶栏的「教學」按钮可直接跳到对应章节。
 
 ## 为什么长这样
 
@@ -32,6 +32,7 @@ src/
 │   ├── registry.ts     注册表（重名立即报错，稳定排序）
 │   ├── cli.ts          外部 CLI 执行层：runTool／resolveToolBinary／最小環境
 │   ├── tool-cli.ts     第三方 CLI 模块共用外壳（ToolCli、cliFailure、limitText）
+│   ├── private-ip.ts   私有／loopback／link-local 位址检查（只连内网模块共用）
 │   └── errors.ts       ToolboxError：一个错误码 → MCP / HTTP 两种形态
 ├── runtime/
 │   ├── jobs.ts         JobManager：长时任务的 jobId + 轮询 + 超时 + 回收
@@ -95,19 +96,31 @@ src/
 │   │   ├── cli.ts      nmap 定位与调用
 │   │   ├── commands.ts 6 个 nmap_* 工具（私有 CIDR 验证、CIDR 正规化、埠清单）
 │   │   └── index.ts    模块入口（可注入 runner 供测试）
-│   └── go2rtc/
-│       ├── cli.ts      go2rtc 定位、暂时实例验证（只绑 127.0.0.1）
-│       ├── commands.ts 6 个 go2rtc_* 工具（API 查询、来源白名单、密碼遮罩）
-│       └── index.ts    模块入口（可注入 runner／validator／fetcher 供测试）
+│   ├── go2rtc/
+│   │   ├── cli.ts      go2rtc 定位、暂时实例验证（只绑 127.0.0.1）
+│   │   ├── commands.ts 6 个 go2rtc_* 工具（API 查询、来源白名单、密碼遮罩）
+│   │   └── index.ts    模块入口（可注入 runner／validator／fetcher 供测试）
+│   ├── node-red/
+│   │   ├── cli.ts      node-red 定位、/tmp safe-mode 暂时实例验证、runtime 正规化
+│   │   ├── commands.ts 12 个 node_red_* 工具（API 唯讀、confirm 控制、备份與 rev）
+│   │   └── index.ts    模块入口（可注入 runner／validator／fetcher／token／backupDir）
+│   ├── xknx/
+│   │   ├── cli.ts      xknx 定位、同环境 Python 版本／DPT 解碼
+│   │   ├── commands.ts 6 个 xknx_* 工具（唯讀群組讀取、闸道扫描、離線解碼與解析）
+│   │   └── index.ts    模块入口（可注入 runner／pythonPath 供测试）
+│   └── mosquitto/
+│       ├── cli.ts      mosquitto／mosquitto_sub／mosquitto_pub 定位
+│       ├── commands.ts 7 个 mosquitto_* 工具（只訂閱不發佈、環境變數帳密與密碼遮罩）
+│       └── index.ts    模块入口（可注入 runner／env 供测试）
 └── index.ts            入口与 CLI 参数
 
 web/
 ├── index.html
 └── assets/
     ├── app.js             模块导览、hash 路由、顶栏「教學」快捷键
-    ├── guides.js          十四份教学内文（静态、对齐实际命令 schema）
+    ├── guides.js          十七份教学内文（静态、对齐实际命令 schema）
     ├── view-guide.js      中央教学页（左侧索引 + 右侧长文）
-    └── view-*.js          十四个模块面板
+    └── view-*.js          十七个模块面板
 
 data/
 └── address-book.json   內建案場種子（4 個案場；可寫副本 address-book.local.json 已 gitignore）
@@ -244,6 +257,31 @@ MCP 客户端配置（Claude Desktop / Cursor 等）：
 | `go2rtc_list_streams` | 只读 | GET `/api/streams`：已设定串流、producers／consumers；URL 密码遮罩 |
 | `go2rtc_onvif_discover` | 只读 | GET `/api/onvif`：触发 ONVIF WS-Discovery（multicast），需在区网主机上执行 |
 | `go2rtc_validate_config` | 只读 | 以只绑 127.0.0.1 的暂时 go2rtc 实例验证 streams（1–64 笔）；只接受 rtsp／rtsps／onvif／http／https，拒绝 exec／ffmpeg |
+| `node_red_version` | 只读 | Node-RED CLI 版本，不连線 |
+| `node_red_help` | 只读 | `node-red --help`，不連線 |
+| `node_red_admin_help` | 只读 | `node-red admin --help`，不連線 |
+| `node_red_diagnostics` | 只读 | GET `/diagnostics`：Node-RED／Node.js 版本、flows 状态与模块版本；baseUrl 只允许 loopback／私有 IP |
+| `node_red_flows_summary` | 只读 | GET `/flows` 摘要：节点总数、tab 名称与型别计数，不返回节点属性 |
+| `node_red_list_nodes` | 只读 | GET `/nodes`：已安装节点模块、版本、启用数与型别 |
+| `node_red_validate_flows` | 只读 | 用只绑 127.0.0.1 的暂时 `--safe` 实例验证 flows（1–500 节点／1 MB）；检查重复 id 与缺失 wires |
+| `node_red_get_flows` | 只读 | GET `/flows` v2：完整 flows 与 rev；密码类栏位遮罩，超过 200000 字符只回摘要 |
+| `node_red_deploy_flows` | 控制（需 confirm） | POST `/flows`：先备份目前 flows 并带 rev；`deploymentType` full／nodes／flows／reload，1–2000 节点／5 MB |
+| `node_red_add_flow` | 控制（需 confirm） | POST `/flow` 新增单一 tab；未带 `confirm=true` 只回预览 |
+| `node_red_delete_flow` | 控制（需 confirm） | DELETE `/flow/:id` 删除 tab；未带 `confirm=true` 只回预览 |
+| `node_red_trigger_inject` | 控制（需 confirm） | POST `/inject/:id` 触发 inject 节点；只允许 type=inject |
+| `xknx_version` | 只读 | xknx 版本，不连線 |
+| `xknx_help` | 只读 | xknx 主指令或子指令（group／group read／scan）`--help`，不执行子指令 |
+| `xknx_scan_gateways` | 只读（UDP） | `xknx scan` 区网 KNX/IP 闸道探索；1–30 秒，可选私有 localIp（不带埠号） |
+| `xknx_group_read` | 只读 | `xknx group read` 经私有 IP 闸道唯讀读取一个群组位址（1/2/3）与可选 DPT 型别；不写入 |
+| `xknx_decode_dpt` | 只读 | 離線解码 DPT raw hex（最多 32 位元组），例如 9.001 0C1A → 21.0 °C |
+| `xknx_parse_address` | 只读 | 離線解析群组位址（1/2/3）或个体位址（1.1.5）成原始 16-bit 值 |
+| `mosquitto_version` | 只读 | Mosquitto 版本（取自 `mosquitto_sub --help`），不连 broker |
+| `mosquitto_help` | 只读 | broker（`-h`）／sub（`--help`）／pub（`--help`）说明，不启动 broker |
+| `mosquitto_test_config` | 只读 | 離線执行 `mosquitto -c <path> --test-config` 验证设定档，不启动 broker |
+| `mosquitto_check_broker` | 只读 | 訂閱 `$SYS/broker/version` 一笔确认 broker 活着；host 只允许 loopback／私有／link-local IP |
+| `mosquitto_broker_sys` | 只读 | 訂閱 `$SYS/broker/<sysSuffix>`（默认 #，1–50 笔）：用户端数、讯息量、运行时间等 |
+| `mosquitto_subscribe_once` | 只读 | 訂閱一个 topic filter 收 1–20 笔（QoS 0–2、可 retained-only）；超时回 `timeout` |
+| `mosquitto_topic_match` | 只读 | 離線检查 topic filter（+／#）是否比对到具体 topic，含 `$` 系统主题例外 |
 
 ### 为什么 start 不阻塞
 
@@ -272,7 +310,7 @@ MCP 客户端的 `tools/call` 超时不可控（Claude Desktop 常见 60s，Curs
 
 ```bash
 npm run typecheck   # tsc --noEmit（src + tests）
-npm test            # 136 个用例，21 个文件
+npm test            # 236 个用例，24 个文件
 ```
 
 | 文件 | 覆盖 |
@@ -295,6 +333,9 @@ npm test            # 136 个用例，21 个文件
 | `tests/esphome.test.ts` | 注册、ANSI 清除、子指令白名单、暂存档写入与清理、configPath 验证、失败映射 |
 | `tests/nmap.test.ts` | 注册、私有目标限制、CIDR 正规化、主机探索、埠检查、逾时与错误映射 |
 | `tests/go2rtc.test.ts` | 注册、API 私有位址限制与密碼遮罩、暂时实例验证、来源白名单、失败映射 |
+| `tests/node-red.test.ts` | 注册、CLI 自检、baseUrl／逾时验证、API 唯讀查询、confirm 预览与执行、备份／rev／标头、safe-mode 验证、遮罩与错误映射 |
+| `tests/xknx.test.ts` | 注册、版本／说明、闸道扫描参数、群组唯讀读取、DPT hex 清理与解码、地址解析与范围检查 |
+| `tests/mosquitto.test.ts` | 注册、版本／说明、设定验证、私有 host／port／timeout／cafile、环境变数帐密与密码遮罩、$SYS／订阅逾时、topic 比对规则 |
 | `tests/cli.test.ts` / `tests/fetch-tool.test.ts` | 外部 CLI 执行层、最小环境、二进制解析与 SHA256 下载验证 |
 | `tests/transport.test.ts` | 真实 HTTP 端点、404、DNS rebinding（需裸 http 才能伪造 Host）、真实 stdio 子进程 |
 
@@ -388,6 +429,15 @@ npm test            # 136 个用例，21 个文件
 - **Nmap 安全限制寫死**：目標只接受私有／loopback／link-local IP 或 CIDR，範圍最大 /24（IPv4）／/120（IPv6）；`nmap_port_check` 只接受單一 IP（或 /32、/128）與 1–50 個埠。只提供 `-sL`、`-sn`、`-sT -Pn -n` 子集，不提供 UDP、OS／版本偵測、NSE 腳本或輸出檔；目標會正規化成網路位址（例如 `192.168.1.5/24` → `192.168.1.0/24`），不帶斜線時維持單一 IP。
 - **go2rtc 只連私有位址且不控制設備**：API 查詢的 `baseUrl` 必須是 http(s) + loopback／私有／link-local IP（不接受主機名稱），預設 `http://127.0.0.1:1984`；錯誤與回應中的 URL 密碼遮罩。`go2rtc_validate_config` 只接受 `rtsp`／`rtsps`／`onvif`／`http`／`https` 來源（拒絕 `exec`／`ffmpeg` 等可執行指令），以只綁 `127.0.0.1` 的暫時實例驗證設定，查完即關閉，不拉流也不提供 PTZ／寫入。
 
+## Node-RED／xknx／Mosquitto 模組的幾個決定
+
+- **Node-RED 控制一律 confirm 閘門**：`node_red_deploy_flows`／`node_red_add_flow`／`node_red_delete_flow`／`node_red_trigger_inject` 未帶 `confirm: true` 只回預覽（差異摘要、即將刪除的 tab 或 inject 節點），不呼叫寫入 API。部署前先把目前 flows 寫到備份目錄（`NODE_RED_BACKUP_DIR`，預設 `~/.node-red-mcp-backups`，檔名 `flows-backup-YYYYMMDD-HHMMSS.json`），POST 時帶 GET `/flows` v2 取得的 `rev` 與 `Node-RED-Deployment-Type` 標頭，避免覆蓋同時發生的修改。
+- **Node-RED 遮罩與 safe-mode 驗證**：`password`／`passwd`／`secret`／`token`／`credential`／`api_key`／`private_key` 等 truthy 欄位遮罩為 `***MASKED***`；`node_red_validate_flows` 啟動只綁 `127.0.0.1`、`--safe --no-telemetry` 的暫時實例，用隨機 free port，查完一定關閉並刪除暫存目錄。**注意**：把 `node_red_get_flows` 的遮罩結果原樣部署回去，會把密碼變成字面 `***MASKED***`，部署前務必補回真值。
+- **Node-RED 執行檔與 runtime 正規化**：解析順序 `NODE_RED_BIN` → `.tools/node-red/`（`node_modules/node-red/red.js` 等）→ PATH；`.js` 入口用 `process.execPath` 執行，`.cmd`／`.bat` 找不到 sibling `red.js` 時才交給 `ComSpec /d /s /c`。API `baseUrl` 只接受 http(s) + IP（loopback／私有／link-local），會重建 scheme／host／port 並丟掉帳密與路徑；token 只從環境變數 `NODE_RED_TOKEN` 讀取。
+- **xknx 維持唯讀**：只包 version／help／scan／group read／decode／parse，刻意不提供 group write 或 monitor；`group read` 只送讀取請求。gateway 只接受私有 IP（可帶埠號），scan 的 localIp 不帶埠號；群組位址範圍主 0–31／中 0–7／子 0–255，個體位址區域 0–15／線路 0–15／設備 0–255。DPT 解碼與版本透過同環境 Python（`XKNX_BIN` 相鄰的 python 或注入 `pythonPath`）呼叫 `xknx` 套件，解碼前在 TS 先驗證 hex 為偶數長度、最多 32 位元組。
+- **Mosquitto 只訂閱不發佈**：沒有發佈工具，`mosquitto_pub` 只用於 `mosquitto_help` 顯示說明。broker 只接受 IP 位址的 loopback／私有／link-local 位址；帳密只讀環境變數 `MOSQUITTO_USERNAME`／`MOSQUITTO_PASSWORD`，不經呼叫參數、不寫入結果。任何 `ToolboxError`（尤其 `runTool` 逾時錯誤的 `details.args` 可能含 `-P <password>`）與命令輸出都會先做密碼遮罩。`mosquitto_subscribe_once` 遇 exit 27 或輸出只剩 `Timed out` 轉成 `timeout`；`mosquitto_broker_sys` 的 `sysSuffix` 先過 `[A-Za-z0-9/._\\-+#]{1,128}` 再驗 topic filter。
+- **三個模組的測試注入點**：Node-RED 可注入 `runner`／`validator`／`fetcher`／`token`／`backupDir`／`now`；xknx 可注入 `runner`／`pythonPath`；Mosquitto 可注入 `runner`／`env`。`.tools/` 目錄已 gitignore，執行檔不放進版控。
+
 ## 自动收錄候選 CLI
 
 `automation/` 是「每天找一個熱門、開源、免登入的 CLI」的確定性管線：
@@ -418,6 +468,6 @@ npm run automate:status                   # 已收錄工具與最新報告
 
 ## 未做的部分
 
-- **Web 前端**：`/api/commands` 与十四个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`、`view-iperf3.js`、`view-ffprobe.js`、`view-snmp.js`、`view-esphome.js`、`view-nmap.js`、`view-go2rtc.js`）已实现；中央教学页（`guides.js` + `view-guide.js`）覆盖十四个模块，但还没有通用表单渲染器，新模块要自己写一页面板与一份教学。
+- **Web 前端**：`/api/commands` 与十七个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`、`view-iperf3.js`、`view-ffprobe.js`、`view-snmp.js`、`view-esphome.js`、`view-nmap.js`、`view-go2rtc.js`、`view-node-red.js`、`view-xknx.js`、`view-mosquitto.js`）已实现；中央教学页（`guides.js` + `view-guide.js`）覆盖十七个模块，但还没有通用表单渲染器，新模块要自己写一页面板与一份教学。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
 - **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。

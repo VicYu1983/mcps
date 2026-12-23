@@ -18,9 +18,12 @@ import { createMbpollModule, type MbpollModuleOptions } from './mbpoll/index.js'
 import { createMediamtxModule, type MediamtxModuleOptions } from './mediamtx/index.js'
 import { createNmapModule, type NmapModuleOptions } from './nmap/index.js'
 import { createModbusModule, type ModbusModuleOptions } from './modbus/index.js'
+import { createMosquittoModule, type MosquittoModuleOptions } from './mosquitto/index.js'
 import { createMqttxModule, type MqttxModuleOptions } from './mqttx/index.js'
 import { createNetscanModule, type NetscanModuleOptions } from './netscan/index.js'
+import { createNodeRedModule, type NodeRedModuleOptions } from './node-red/index.js'
 import { createSnmpModule, type SnmpModuleOptions } from './snmp/index.js'
+import { createXknxModule, type XknxModuleOptions } from './xknx/index.js'
 
 export interface ModuleDeps {
   jobs: JobManager
@@ -41,6 +44,9 @@ export interface ModuleOverrides {
   esphome?: EsphomeModuleOptions
   nmap?: NmapModuleOptions
   go2rtc?: Go2rtcModuleOptions
+  nodeRed?: NodeRedModuleOptions
+  xknx?: XknxModuleOptions
+  mosquitto?: MosquittoModuleOptions
 }
 
 export interface LoadedModules {
@@ -59,6 +65,9 @@ export interface LoadedModules {
   esphome: ReturnType<typeof createEsphomeModule>
   nmap: ReturnType<typeof createNmapModule>
   go2rtc: ReturnType<typeof createGo2rtcModule>
+  nodeRed: ReturnType<typeof createNodeRedModule>
+  xknx: ReturnType<typeof createXknxModule>
+  mosquitto: ReturnType<typeof createMosquittoModule>
 }
 
 export function loadModules(
@@ -80,6 +89,9 @@ export function loadModules(
   const esphome = createEsphomeModule({ ...overrides.esphome })
   const nmap = createNmapModule({ ...overrides.nmap })
   const go2rtc = createGo2rtcModule({ ...overrides.go2rtc })
+  const nodeRed = createNodeRedModule({ ...overrides.nodeRed })
+  const xknx = createXknxModule({ ...overrides.xknx })
+  const mosquitto = createMosquittoModule({ ...overrides.mosquitto })
   registry.register(...(netscan.commands as AnyCommand[]))
   registry.register(...(modbus.commands as AnyCommand[]))
   registry.register(...(mqttx.commands as AnyCommand[]))
@@ -94,5 +106,26 @@ export function loadModules(
   registry.register(...(esphome.commands as AnyCommand[]))
   registry.register(...(nmap.commands as AnyCommand[]))
   registry.register(...(go2rtc.commands as AnyCommand[]))
-  return { netscan, modbus, mqttx, fd, mediamtx, mbpoll, addressbook, bacnet, iperf, ffprobe, snmp, esphome, nmap, go2rtc }
+  registry.register(...(nodeRed.commands as AnyCommand[]))
+  registry.register(...(xknx.commands as AnyCommand[]))
+  registry.register(...(mosquitto.commands as AnyCommand[]))
+  return {
+    netscan,
+    modbus,
+    mqttx,
+    fd,
+    mediamtx,
+    mbpoll,
+    addressbook,
+    bacnet,
+    iperf,
+    ffprobe,
+    snmp,
+    esphome,
+    nmap,
+    go2rtc,
+    nodeRed,
+    xknx,
+    mosquitto,
+  }
 }

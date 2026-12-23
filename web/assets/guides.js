@@ -23,6 +23,9 @@ export const GUIDE_ORDER = [
   'esphome',
   'nmap',
   'go2rtc',
+  'node-red',
+  'xknx',
+  'mosquitto',
 ];
 
 export const GUIDES = {
@@ -1140,6 +1143,215 @@ export const GUIDES = {
       '不提供 PTZ 或任何寫入／控制攝影機的操作；設定驗證不拉流、不錄影。',
       '只接受 rtsp／rtsps／onvif／http／https 來源，拒絕 exec／ffmpeg 等可執行指令。',
       '結果與錯誤訊息中的 URL 密碼會遮罩；輸出上限 30000 字元。',
+    ],
+  },
+
+  'node-red': {
+    icon: 'NRE',
+    prefix: 'node_red_',
+    title: 'Node-RED 流程控制',
+    tagline: 'CLI 自檢、Admin API 唯讀查詢、safe-mode 驗證與 confirm 控制',
+    overview:
+      '包裝 Node-RED：版本／help／admin help、讀取已啟動實例的 /diagnostics、/flows、/nodes，' +
+      '用只綁 127.0.0.1 的暫時 safe-mode 實例驗證 flows，以及部署／新增 tab／刪除 tab／觸發 inject。' +
+      '所有控制類都要 confirm=true 才會執行；部署前自動備份目前 flows 並帶 rev，密碼類欄位遮罩為 ***MASKED***。',
+    prerequisites: [
+      '需要 Node-RED：放到 .tools/node-red/（node_modules/node-red/red.js）、設定 NODE_RED_BIN，或讓 PATH 找得到 node-red。',
+      'API 查詢與控制需要一個已啟動的 Node-RED；baseUrl 只接受 loopback／私有 IP，預設 http://127.0.0.1:1880。',
+      '若 Node-RED 啟用認證，設定環境變數 NODE_RED_TOKEN（Bearer token）；面板不提供 token 欄位。',
+      '備份目錄可用 NODE_RED_BACKUP_DIR 指定，預設 ~/.node-red-mcp-backups；逾時 3–120 秒（預設 20）。',
+    ],
+    steps: [
+      {
+        title: '版本與說明',
+        body: '按「版本」、「說明」或「admin 說明」只執行 CLI 自檢，不啟動也不連線 Node-RED。',
+      },
+      {
+        title: '唯讀查詢',
+        body: '填入 baseUrl 與逾時，按「診斷資訊」、「flows 摘要」、「已安裝節點」或「完整 flows」。完整 flows 的密碼欄位會遮罩；超過 200000 字元只回摘要。',
+      },
+      {
+        title: '安全模式驗證',
+        body: '在 flows JSON 貼上陣列後按「安全模式驗證」：系統會起只綁 127.0.0.1、--safe 的暫時實例載入但不執行，查完立即關閉，並檢查重複 id 與指向不存在節點的 wires。',
+      },
+      {
+        title: '預覽後再控制',
+        body: '部署、新增、刪除、觸發都先不勾 confirm 送出，確認預覽內容；勾選 confirm 再送一次才會真的呼叫 API。部署會先備份目前 flows 並帶 GET /flows 取得的 rev。',
+      },
+    ],
+    examples: [
+      { tool: 'node_red_version', note: '確認 Node-RED 版本，不連線', input: {} },
+      { tool: 'node_red_flows_summary', note: '讀取本機 Node-RED 的 flows 摘要', input: { baseUrl: 'http://127.0.0.1:1880', timeoutSec: 20 } },
+      {
+        tool: 'node_red_validate_flows',
+        note: '用暫時 safe-mode 實例驗證 flows 能否載入',
+        input: { flows: [{ id: 'tab1', type: 'tab', label: 'Main', wires: [] }] },
+      },
+      {
+        tool: 'node_red_deploy_flows',
+        note: '先確認預覽（不含 confirm）；確認後再帶 confirm=true 真正部署',
+        input: { flows: [{ id: 'tab1', type: 'tab', label: 'Main', wires: [] }], deploymentType: 'full' },
+      },
+    ],
+    troubleshooting: [
+      {
+        symptom: '找不到 node-red 執行檔或啟動失敗',
+        fix: '確認 .tools/node-red/node_modules/node-red/red.js 存在、NODE_RED_BIN 指向正確執行檔，或 node-red 在 PATH 中。',
+      },
+      {
+        symptom: 'HTTP 401／403 或連不上 baseUrl',
+        fix: '確認 Node-RED 已啟動、baseUrl 的 IP 與埠號正確；需要認證時設定 NODE_RED_TOKEN，且不可使用主機名稱或公網 IP。',
+      },
+      {
+        symptom: '部署後密碼變成 ***MASKED***',
+        fix: 'get_flows 會遮罩敏感欄位；把遮罩後的 flows 原樣部署回去會把字面 ***MASKED*** 寫入設定。部署前請在備份或原始流程補回真正密碼。',
+      },
+      {
+        symptom: '安全模式驗證逾時',
+        fix: '先確認 flows 是合法 JSON 陣列且每個節點有字串 id／type；必要時把 timeoutSec 拉高（最多 120 秒）。',
+      },
+    ],
+    safety: [
+      'API 只連 loopback／私有 IP；token 只從 NODE_RED_TOKEN 讀取，不寫進結果。',
+      '控制類（deploy／add／delete／trigger_inject）一律要 confirm=true；未帶只回預覽，不呼叫寫入 API。',
+      '部署前先備份目前 flows 並帶 rev 防止覆蓋同時發生的修改；1–2000 個節點／5 MB 上限。',
+      'trigger inject 可能讓接真實設備的流程產生實際輸出；delete 與 deploy 前務必先看預覽。',
+      '輸出上限 30000 字元（get_flows 超過 200000 字元只回摘要）；密碼類欄位遮罩為 ***MASKED***。',
+    ],
+  },
+
+  xknx: {
+    icon: 'KNX',
+    prefix: 'xknx_',
+    title: 'xknx KNX 唯讀',
+    tagline: 'KNX/IP 閘道掃描、群組唯讀讀取與離線 DPT／位址解析',
+    overview:
+      '包裝 xknx：版本、CLI 子指令說明、區網 KNX/IP 閘道 UDP 掃描、經閘道唯讀讀取群組位址，' +
+      '以及離線 DPT hex 解碼與群組／個體位址解析。只提供讀取與離線計算，刻意不提供 group write 或 monitor。',
+    prerequisites: [
+      '需要 xknx：放到 .tools/xknx/（venv/Scripts/xknx.exe 或 venv/bin/xknx）、設定 XKNX_BIN，或讓 PATH 找得到 xknx。',
+      '版本與 DPT 解碼會使用與 xknx 同環境的 Python（或由 XKNX_BIN 相鄰的 python 執行檔）。',
+      'group_read 的 gateway 只接受私有 IP（可帶埠號，通常 3671）；scan 的 localIp 只接受不帶埠號的私有 IP。',
+      '逾時：scan 1–30 秒（預設 5）、group read 3–120 秒（預設 15）；輸出上限 30000 字元。',
+    ],
+    steps: [
+      {
+        title: '版本與說明',
+        body: '按「版本」取得 xknx 版本；選擇子指令後按「說明」只看 --help，不會執行子指令。',
+      },
+      {
+        title: '掃描閘道',
+        body: '按「掃描閘道」用 UDP multicast 找區網 KNX/IP 閘道；跨 VLAN 或 VPN 收不到時，改用 group read 直接指定閘道 IP。',
+      },
+      {
+        title: '唯讀群組讀取',
+        body: '填入閘道 IP（可帶 :3671）、群組位址（例如 1/2/3）與選填 DPT 型別（例如 9.001 或 temperature），按「讀取群組位址」。只送出讀取請求。',
+      },
+      {
+        title: '離線解碼與位址解析',
+        body: 'DPT 解碼輸入型別與 hex（例如 9.001 與 0C1A）；位址解析可選 group（1/2/3）或 individual（1.1.5），回傳原始 16-bit 值。兩者都不連線。',
+      },
+    ],
+    examples: [
+      { tool: 'xknx_version', note: '確認 xknx 版本，不連線', input: {} },
+      { tool: 'xknx_help', note: '查看 group read 子指令說明', input: { subcommand: 'group read' } },
+      { tool: 'xknx_decode_dpt', note: '離線解碼 9.001 溫度 0C1A → 21.0 °C', input: { valueType: '9.001', hexBytes: '0C1A' } },
+      { tool: 'xknx_parse_address', note: '解析群組位址 1/2/3 的原始 16-bit 值', input: { kind: 'group', address: '1/2/3' } },
+      {
+        tool: 'xknx_group_read',
+        note: '經閘道唯讀讀取群組位址（只送讀取請求）',
+        input: { gateway: '192.168.1.10:3671', groupAddress: '1/2/3', valueType: 'temperature', timeoutSec: 15 },
+      },
+    ],
+    troubleshooting: [
+      {
+        symptom: '找不到 xknx 或同環境 Python',
+        fix: '確認 .tools/xknx/venv 內的 xknx 與 python 存在，或設定 XKNX_BIN 指向該環境的 xknx 執行檔。',
+      },
+      {
+        symptom: '掃描不到閘道',
+        fix: 'scan 使用 UDP multicast；需在與閘道同一區網的主機上執行。跨 VLAN 時直接用 group_read 指定閘道私有 IP。',
+      },
+      {
+        symptom: '提示不認得的 DPT 型別或 hex 格式錯誤',
+        fix: 'valueType 可填 9.001、temperature 等；hexBytes 需為偶數長度 hex（最多 32 位元組），可含空白、冒號、逗號或連字號。',
+      },
+      {
+        symptom: 'group read 逾時',
+        fix: '確認閘道 IP／埠號、KNX 匯流排連線與群組位址正確；必要時把 timeoutSec 拉高（最多 120 秒）。',
+      },
+    ],
+    safety: [
+      '只提供 version／help／scan／group read／decode／parse，刻意不提供 group write 或 monitor。',
+      'group read 只送讀取請求，不寫入匯流排、不控制 KNX 設備。',
+      'gateway 與 localIp 只接受私有／loopback IP，不連公網，不接受主機名稱。',
+      'decode 與 parse 是純離線計算；輸出上限 30000 字元。',
+    ],
+  },
+
+  mosquitto: {
+    icon: 'MOS',
+    prefix: 'mosquitto_',
+    title: 'Mosquitto 唯讀訂閱',
+    tagline: 'broker 檢查、$SYS 系統主題、單次訂閱與設定／topic 比對',
+    overview:
+      '包裝 Eclipse Mosquitto：版本、broker／sub／pub 說明、離線驗證 mosquitto.conf、訂閱 $SYS/broker/version 確認 broker 活著、' +
+      '讀取 $SYS 系統主題、訂閱單一 topic filter 收指定筆數，以及離線比對 topic filter。只訂閱、不發佈。',
+    prerequisites: [
+      '需要 Mosquitto：mosquitto／mosquitto_sub／mosquitto_pub 放到 .tools/mosquitto/，或用 MOSQUITTO_BIN／MOSQUITTO_SUB_BIN／MOSQUITTO_PUB_BIN 指定。',
+      'broker host 只接受 IP 位址的 loopback／私有／link-local 位址（例如 192.168.1.10、127.0.0.1），不接受主機名稱。',
+      '需要帳密時設定環境變數 MOSQUITTO_USERNAME／MOSQUITTO_PASSWORD；面板不提供帳密欄位，密碼也不會出現在結果中。',
+      'port 1–65535（預設 1883）、timeoutSec 1–60（預設 10）；TLS 可用 cafile 指定 CA 憑證檔。',
+    ],
+    steps: [
+      {
+        title: '版本與說明',
+        body: '按「版本」讀 mosquitto_sub --help 的版本行；選 which（sub／broker／pub）後按「說明」只看 help，不啟動 broker、不連線。',
+      },
+      {
+        title: '離線驗證設定檔',
+        body: '輸入 mosquitto.conf 路徑後按「驗證設定檔」：執行 mosquitto -c <path> --test-config，只驗證不啟動 broker。',
+      },
+      {
+        title: '檢查 broker 與 $SYS',
+        body: '填入私有 IP、埠號、逾時與選填 cafile，按「檢查 broker」訂閱 $SYS/broker/version 一筆；按「讀取 $SYS」可指定後綴（例如 clients/connected、uptime）與筆數。',
+      },
+      {
+        title: '單次訂閱與離線比對',
+        body: '填 topic filter（可含 +／#）、筆數、QoS 與 retained-only 後按「訂閱收訊息」；要確認 filter 規則時用下方「離線比對 topic filter」，不連 broker。',
+      },
+    ],
+    examples: [
+      { tool: 'mosquitto_version', note: '確認 Mosquitto 版本，不連 broker', input: {} },
+      { tool: 'mosquitto_test_config', note: '離線驗證 mosquitto.conf', input: { configPath: 'C:/Program Files/mosquitto/mosquitto.conf' } },
+      { tool: 'mosquitto_check_broker', note: '訂閱 $SYS/broker/version 確認 broker 活著', input: { host: '192.168.1.10', port: 1883, timeoutSec: 10 } },
+      { tool: 'mosquitto_broker_sys', note: '讀取 $SYS/broker/clients/connected', input: { host: '192.168.1.10', sysSuffix: 'clients/connected', count: 1 } },
+      { tool: 'mosquitto_subscribe_once', note: '訂閱一個 topic filter 收 1 筆訊息', input: { host: '192.168.1.10', topic: 'site/+/temp', count: 1, qos: 0 } },
+      { tool: 'mosquitto_topic_match', note: '離線檢查 filter 是否比對到 topic', input: { topicFilter: 'site/+/temp', topic: 'site/pump1/temp' } },
+    ],
+    troubleshooting: [
+      {
+        symptom: '提示找不到執行檔或 version 沒有輸出',
+        fix: '確認 .tools/mosquitto/ 下有 mosquitto、mosquitto_sub、mosquitto_pub，或設定對應的 *_BIN 環境變數。',
+      },
+      {
+        symptom: 'broker 無回應或 subscribe 逾時',
+        fix: '確認 broker 已啟動、host／port 正確、帳密（MOSQUITTO_USERNAME／MOSQUITTO_PASSWORD）與 ACL 允許訂閱；$SYS 可能被停用或 ACL 擋下。',
+      },
+      {
+        symptom: 'mosquitto_test_config 失敗',
+        fix: '依照錯誤輸出修正 mosquitto.conf（語法、憑證路徑、port 等）；details.output 有完整輸出。',
+      },
+      {
+        symptom: 'topic_match 回不會比對',
+        fix: '+ 只能單獨佔一層、# 只能單獨在最後一層；$ 開頭的系統主題不會被 # 或 + 開頭的 filter 比對到，需以 $SYS/... 開頭。',
+      },
+    ],
+    safety: [
+      '只提供訂閱與唯讀查詢，刻意不提供發佈工具，不會對控制類 topic 寫入或控制設備。',
+      'broker 只允許 loopback／私有／link-local IP；不接受主機名稱或公網 broker。',
+      '帳密只從環境變數 MOSQUITTO_USERNAME／MOSQUITTO_PASSWORD 讀取，不經呼叫參數；錯誤訊息與輸出會遮掉密碼。',
+      'test_config 只驗證設定檔，不啟動 broker；輸出上限 30000 字元。',
     ],
   },
 };

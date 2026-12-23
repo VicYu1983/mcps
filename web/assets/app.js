@@ -21,10 +21,13 @@ import { createIperf3View } from './view-iperf3.js';
 import { createMbpollView } from './view-mbpoll.js';
 import { createMediamtxView } from './view-mediamtx.js';
 import { createModbusView } from './view-modbus.js';
+import { createMosquittoView } from './view-mosquitto.js';
 import { createMqttxView } from './view-mqttx.js';
 import { createNetscanView } from './view-netscan.js';
 import { createNmapView } from './view-nmap.js';
+import { createNodeRedView } from './view-node-red.js';
 import { createSnmpView } from './view-snmp.js';
+import { createXknxView } from './view-xknx.js';
 
 /** 面板註冊表：command 前綴 → 模組。always=true 的頁面不依命令前綴顯示。 */
 const MODULES = [
@@ -147,6 +150,30 @@ const MODULES = [
     title: 'go2rtc 串流閘道',
     desc: '包裝 go2rtc：版本／說明、讀取 API 資訊／串流清單／ONVIF 探索，以及用只綁 127.0.0.1 的暫時實例驗證 streams 設定；不提供 PTZ 或寫入。',
     create: createGo2rtcView,
+  },
+  {
+    id: 'node-red',
+    prefix: 'node_red_',
+    icon: 'NRE',
+    title: 'Node-RED 流程控制',
+    desc: '包裝 Node-RED：CLI 自檢、Admin API 唯讀查詢、safe-mode 驗證 flows，以及需 confirm=true 的部署／新增／刪除／觸發 inject；部署前自動備份並帶 rev，密碼欄位遮罩。',
+    create: createNodeRedView,
+  },
+  {
+    id: 'xknx',
+    prefix: 'xknx_',
+    icon: 'KNX',
+    title: 'xknx KNX 唯讀',
+    desc: '包裝 xknx：版本／說明、KNX/IP 閘道 UDP 掃描、經閘道唯讀群組讀取，以及離線 DPT 解碼與位址解析；不提供 group write 或 monitor。',
+    create: createXknxView,
+  },
+  {
+    id: 'mosquitto',
+    prefix: 'mosquitto_',
+    icon: 'MOS',
+    title: 'Mosquitto 唯讀訂閱',
+    desc: '包裝 Mosquitto：版本／說明、離線驗證 mosquitto.conf、$SYS 系統主題、單次訂閱與 topic filter 比對；只訂閱不發佈，帳密只讀環境變數，broker 僅限私有 IP。',
+    create: createMosquittoView,
   },
 ];
 
