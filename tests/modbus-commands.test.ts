@@ -49,22 +49,17 @@ async function call(context: Harness, name: string, input: unknown) {
 test('注册: MCP 只暴露 modbus_poll，面板命令（含唯读锁）留在 Web', () => {
   const context = harness()
   try {
-    const mcp = context.registry.listFor('mcp').map((command) => command.name)
-    const web = context.registry.listFor('web').map((command) => command.name)
-    assert.ok(mcp.includes('modbus_poll'), 'Agent 只看到单一 action-dispatch 工具')
-    for (const name of [
+    const mcp = context.registry.listFor('mcp').map((command) => command.name).filter((name) => name.startsWith('modbus_'))
+    const web = context.registry.listFor('web').map((command) => command.name).filter((name) => name.startsWith('modbus_'))
+    assert.deepEqual(mcp, ['modbus_poll'])
+    assert.deepEqual(web.sort(), [
       'modbus_connection',
       'modbus_read',
-      'modbus_write',
-      'modbus_watch',
       'modbus_scan_units',
       'modbus_set_guard',
-    ]) {
-      assert.ok(!mcp.includes(name), `${name} 不该进 Agent 的工具清单`)
-      assert.ok(web.includes(name), `${name} 应该留给 Web 面板`)
-    }
-    assert.ok(!web.includes('modbus_poll'), 'modbus_poll 是 MCP 专用包装')
-    assert.equal(context.registry.list().length, 4 + 7 + 4 + 2 + 8 + 4 + 9 + 5 + 1 + 2 + 4 + 4 + 5 + 4 + 6 + 6 + 12 + 6 + 7)
+      'modbus_watch',
+      'modbus_write',
+    ])
   } finally {
     context.close()
   }

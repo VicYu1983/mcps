@@ -6,10 +6,15 @@
  */
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
+import { mkdtemp, rm, rmdir, writeFile } from 'node:fs/promises'
 import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
 import { assert, run, test, waitFor } from './helpers.js'
+import { ToolboxError } from '../src/core/errors.js'
 import { CommandRegistry } from '../src/core/registry.js'
 import { loadModules } from '../src/modules/index.js'
+import { createRipgrepModule } from '../src/modules/ripgrep/index.js'
 import { JobManager } from '../src/runtime/jobs.js'
 import { startServer } from '../src/runtime/server.js'
 
@@ -160,6 +165,77 @@ test('stdio: 子进程启动后能完成 initialize 与 tools/list', async () =>
     assert.equal(structured.code, 'not-found')
   } finally {
     await client.close().catch(() => {})
+  }
+})
+
+test('stdio: ripgrep 搜尋回傳行號、限制筆數並區分無結果與輸入錯誤', async () => {
+  let cliPath: string
+  try {
+    cliPath = createRipgrepModule().cli.resolve()
+  } catch (error) {
+    if (!(error instanceof ToolboxError) || error.code !== 'not-found' || process.env.RIPGREP_BIN) throw error
+    process.stdout.write('       skip ripgrep smoke test: rg is not installed\n')
+    return
+  }
+
+  const root = await mkdtemp(path.join(os.tmpdir(), 'toolbox-ripgrep-'))
+  const logFile = path.join(root, '-site events.log')
+  const ignoreFile = path.join(root, '.gitignore')
+  const ignoredFile = path.join(root, 'ignored.log')
+  const client = new Client({ name: 'ripgrep-stdio-test', version: '0.0.0' })
+  try {
+    await writeFile(logFile, `ready\n--alarm pump 2\n--alarm ${'x'.repeat(550)}\n`, 'utf8')
+    await writeFile(ignoreFile, 'ignored.log\n', 'utf8')
+    await writeFile(ignoredFile, '--alarm ignored\n', 'utf8')
+    await client.connect(new StdioClientTransport({
+      command: process.execPath,
+      args: ['--import', 'tsx', 'src/index.ts'],
+      cwd: process.cwd(),
+      env: { RIPGREP_BIN: cliPath },
+      stderr: 'pipe',
+    }))
+
+    const { tools } = await client.listTools()
+    assert.ok(tools.some((tool) => tool.name === 'ripgrep_search_text'))
+    const version = await client.callTool({ name: 'ripgrep_version', arguments: {} })
+    assert.ok(!version.isError)
+    assert.match((version.structuredContent as { version: string }).version, /^\d+\.\d+\.\d+/)
+
+    const search = (args: Record<string, unknown>) =>
+      client.callTool({ name: 'ripgrep_search_text', arguments: { path: root, ...args } })
+    type SearchOutput = { count: number; truncated: boolean; matches: Array<{ text: string; textTruncated: boolean }> }
+    const literal = await search({ pattern: '--alarm', maxResults: 1 })
+    assert.ok(!literal.isError, JSON.stringify(literal))
+    const literalOutput = literal.structuredContent as SearchOutput
+    assert.equal(literalOutput.count, 1)
+    assert.equal(literalOutput.truncated, true)
+    assert.deepEqual(literalOutput.matches, [
+      { file: '-site events.log', lineNumber: 2, text: '--alarm pump 2', textTruncated: false },
+    ])
+
+    const regex = await search({ pattern: '^--ALARM', regex: true, ignoreCase: true })
+    assert.ok(!regex.isError, JSON.stringify(regex))
+    const regexOutput = regex.structuredContent as SearchOutput
+    assert.equal(regexOutput.count, 2)
+    assert.equal(regexOutput.truncated, false)
+    assert.equal(regexOutput.matches[1]?.text.length, 500)
+    assert.equal(regexOutput.matches[1]?.textTruncated, true)
+
+    const singleFile = await search({ path: logFile, pattern: 'pump 2' })
+    assert.ok(!singleFile.isError, JSON.stringify(singleFile))
+    assert.equal((singleFile.structuredContent as SearchOutput).count, 1)
+    const noMatch = await search({ path: logFile, pattern: 'not present' })
+    assert.ok(!noMatch.isError, JSON.stringify(noMatch))
+    assert.deepEqual((noMatch.structuredContent as SearchOutput).matches, [])
+    const badRegex = await search({ pattern: '[', regex: true })
+    assert.equal(badRegex.isError, true)
+    const error = badRegex.structuredContent as { code: string; field: string }
+    assert.equal(error.code, 'invalid-parameter')
+    assert.equal(error.field, 'pattern')
+  } finally {
+    await client.close().catch(() => {})
+    await Promise.all([logFile, ignoreFile, ignoredFile].map((file) => rm(file, { force: true })))
+    await rmdir(root)
   }
 })
 

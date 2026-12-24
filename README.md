@@ -282,6 +282,8 @@ MCP 客户端配置（Claude Desktop / Cursor 等）：
 | `mosquitto_broker_sys` | 只读 | 訂閱 `$SYS/broker/<sysSuffix>`（默认 #，1–50 笔）：用户端数、讯息量、运行时间等 |
 | `mosquitto_subscribe_once` | 只读 | 訂閱一个 topic filter 收 1–20 笔（QoS 0–2、可 retained-only）；超时回 `timeout` |
 | `mosquitto_topic_match` | 只读 | 離線检查 topic filter（+／#）是否比对到具体 topic，含 `$` 系统主题例外 |
+| `ripgrep_version` | 只读 | 顯示本機 ripgrep 版本 |
+| `ripgrep_search_text` | 只读 | 搜尋本機檔案內容，回傳相對路徑、行號與文字預覽 |
 
 ### 为什么 start 不阻塞
 
@@ -437,6 +439,14 @@ npm test            # 236 个用例，24 个文件
 - **xknx 維持唯讀**：只包 version／help／scan／group read／decode／parse，刻意不提供 group write 或 monitor；`group read` 只送讀取請求。gateway 只接受私有 IP（可帶埠號），scan 的 localIp 不帶埠號；群組位址範圍主 0–31／中 0–7／子 0–255，個體位址區域 0–15／線路 0–15／設備 0–255。DPT 解碼與版本透過同環境 Python（`XKNX_BIN` 相鄰的 python 或注入 `pythonPath`）呼叫 `xknx` 套件，解碼前在 TS 先驗證 hex 為偶數長度、最多 32 位元組。
 - **Mosquitto 只訂閱不發佈**：沒有發佈工具，`mosquitto_pub` 只用於 `mosquitto_help` 顯示說明。broker 只接受 IP 位址的 loopback／私有／link-local 位址；帳密只讀環境變數 `MOSQUITTO_USERNAME`／`MOSQUITTO_PASSWORD`，不經呼叫參數、不寫入結果。任何 `ToolboxError`（尤其 `runTool` 逾時錯誤的 `details.args` 可能含 `-P <password>`）與命令輸出都會先做密碼遮罩。`mosquitto_subscribe_once` 遇 exit 27 或輸出只剩 `Timed out` 轉成 `timeout`；`mosquitto_broker_sys` 的 `sysSuffix` 先過 `[A-Za-z0-9/._\\-+#]{1,128}` 再驗 topic filter。
 - **三個模組的測試注入點**：Node-RED 可注入 `runner`／`validator`／`fetcher`／`token`／`backupDir`／`now`；xknx 可注入 `runner`／`pythonPath`；Mosquitto 可注入 `runner`／`env`。`.tools/` 目錄已 gitignore，執行檔不放進版控。
+
+## ripgrep 文字搜尋
+
+`ripgrep` 可離線搜尋日誌、設定檔和原始碼，授權為 MIT 或 Unlicense。執行檔依序從 `RIPGREP_BIN`、專案的 `.tools/ripgrep/rg.exe`（macOS／Linux 為 `rg`）與 `PATH` 尋找。可從 [ripgrep 官方發行頁](https://github.com/BurntSushi/ripgrep/releases) 取得可攜版。
+
+呼叫 `ripgrep_search_text` 時，傳入本機檔案或目錄與搜尋文字，例如 `{"path":"src","pattern":"defineCommand","maxResults":10}`。預設使用字面比對並區分大小寫。可設定 `regex: true` 使用正規表示式，或設定 `ignoreCase: true` 忽略大小寫。遞迴搜尋遵循忽略規則，並跳過隱藏項目及符號連結。
+
+搜尋預設回傳最多 50 行，上限 200 行。每行預覽最多 500 字元，截斷時附 `textTruncated`。若搜尋逾時或子程序輸出超過上限，可縮小搜尋目錄或使用更精確的樣式。
 
 ## 自动收錄候選 CLI
 

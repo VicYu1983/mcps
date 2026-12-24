@@ -22,6 +22,7 @@ import { createMosquittoModule, type MosquittoModuleOptions } from './mosquitto/
 import { createMqttxModule, type MqttxModuleOptions } from './mqttx/index.js'
 import { createNetscanModule, type NetscanModuleOptions } from './netscan/index.js'
 import { createNodeRedModule, type NodeRedModuleOptions } from './node-red/index.js'
+import { createRipgrepModule, type RipgrepModuleOptions } from './ripgrep/index.js'
 import { createSnmpModule, type SnmpModuleOptions } from './snmp/index.js'
 import { createXknxModule, type XknxModuleOptions } from './xknx/index.js'
 
@@ -47,6 +48,7 @@ export interface ModuleOverrides {
   nodeRed?: NodeRedModuleOptions
   xknx?: XknxModuleOptions
   mosquitto?: MosquittoModuleOptions
+  ripgrep?: RipgrepModuleOptions
 }
 
 export interface LoadedModules {
@@ -68,6 +70,7 @@ export interface LoadedModules {
   nodeRed: ReturnType<typeof createNodeRedModule>
   xknx: ReturnType<typeof createXknxModule>
   mosquitto: ReturnType<typeof createMosquittoModule>
+  ripgrep: ReturnType<typeof createRipgrepModule>
 }
 
 export function loadModules(
@@ -92,6 +95,7 @@ export function loadModules(
   const nodeRed = createNodeRedModule({ ...overrides.nodeRed })
   const xknx = createXknxModule({ ...overrides.xknx })
   const mosquitto = createMosquittoModule({ ...overrides.mosquitto })
+  const ripgrep = createRipgrepModule(overrides.ripgrep)
   registry.register(...(netscan.commands as AnyCommand[]))
   registry.register(...(modbus.commands as AnyCommand[]))
   registry.register(...(mqttx.commands as AnyCommand[]))
@@ -109,6 +113,7 @@ export function loadModules(
   registry.register(...(nodeRed.commands as AnyCommand[]))
   registry.register(...(xknx.commands as AnyCommand[]))
   registry.register(...(mosquitto.commands as AnyCommand[]))
+  registry.register(...(ripgrep.commands as AnyCommand[]))
   return {
     netscan,
     modbus,
@@ -127,5 +132,6 @@ export function loadModules(
     nodeRed,
     xknx,
     mosquitto,
+    ripgrep,
   }
 }
