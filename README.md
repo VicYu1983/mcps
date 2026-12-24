@@ -481,3 +481,13 @@ npm run automate:status                   # 已收錄工具與最新報告
 - **Web 前端**：`/api/commands` 与十七个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`、`view-iperf3.js`、`view-ffprobe.js`、`view-snmp.js`、`view-esphome.js`、`view-nmap.js`、`view-go2rtc.js`、`view-node-red.js`、`view-xknx.js`、`view-mosquitto.js`）已实现；中央教学页（`guides.js` + `view-guide.js`）覆盖十七个模块，但还没有通用表单渲染器，新模块要自己写一页面板与一份教学。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
 - **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。
+
+## ast-grep 程式碼結構搜尋
+
+[ast-grep 0.51.3（MIT）](https://github.com/ast-grep/ast-grep/releases/tag/0.51.3) 可離線依語法樹搜尋程式碼，不需帳號或 API key。Windows 可透過收錄管線安裝：npm run automate:fetch -- ast-grep/ast-grep。也可將執行檔放入 .tools/ast-grep 或指定 AST_GREP_BIN。
+
+- ast_grep_version：讀取 CLI 版本。
+- ast_grep_search：輸入 path、pattern、language，選填 maxResults（預設 30，上限 100）。例如搜尋 TypeScript 檔案中的 console.log($ARG)；language 為 typescript。
+- 回傳檔案相對路徑、1-based 起訖行列（結束位置為不包含的邊界）及最多 1000 字的匹配文字。10 秒逾時與輸出大小上限；大量匹配請縮小搜尋範圍。
+- 只讀搜尋，固定 JSON 輸出，不提供 rewrite、interactive、update-all 或原生自訂語言執行。遵循 ast-grep 預設忽略規則，不遞迴追蹤符號連結。
+- 共用命令註冊表，MCP 與 Web API 同步支援。

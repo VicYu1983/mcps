@@ -7,6 +7,7 @@
 import type { AnyCommand } from '../core/command.js'
 import type { CommandRegistry } from '../core/registry.js'
 import type { JobManager } from '../runtime/jobs.js'
+import { createAstGrepModule, type AstGrepModuleOptions } from './ast-grep/index.js'
 import { createAddressBookModule, type AddressBookModuleOptions } from './addressbook/index.js'
 import { createBacnetModule, type BacnetModuleOptions } from './bacnet/index.js'
 import { createEsphomeModule, type EsphomeModuleOptions } from './esphome/index.js'
@@ -49,6 +50,7 @@ export interface ModuleOverrides {
   xknx?: XknxModuleOptions
   mosquitto?: MosquittoModuleOptions
   ripgrep?: RipgrepModuleOptions
+  astGrep?: AstGrepModuleOptions
 }
 
 export interface LoadedModules {
@@ -71,6 +73,7 @@ export interface LoadedModules {
   xknx: ReturnType<typeof createXknxModule>
   mosquitto: ReturnType<typeof createMosquittoModule>
   ripgrep: ReturnType<typeof createRipgrepModule>
+  astGrep: ReturnType<typeof createAstGrepModule>
 }
 
 export function loadModules(
@@ -96,6 +99,7 @@ export function loadModules(
   const xknx = createXknxModule({ ...overrides.xknx })
   const mosquitto = createMosquittoModule({ ...overrides.mosquitto })
   const ripgrep = createRipgrepModule(overrides.ripgrep)
+  const astGrep = createAstGrepModule(overrides.astGrep)
   registry.register(...(netscan.commands as AnyCommand[]))
   registry.register(...(modbus.commands as AnyCommand[]))
   registry.register(...(mqttx.commands as AnyCommand[]))
@@ -114,6 +118,7 @@ export function loadModules(
   registry.register(...(xknx.commands as AnyCommand[]))
   registry.register(...(mosquitto.commands as AnyCommand[]))
   registry.register(...(ripgrep.commands as AnyCommand[]))
+  registry.register(...(astGrep.commands as AnyCommand[]))
   return {
     netscan,
     modbus,
@@ -133,5 +138,6 @@ export function loadModules(
     xknx,
     mosquitto,
     ripgrep,
+    astGrep,
   }
 }

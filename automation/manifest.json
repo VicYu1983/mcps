@@ -2,6 +2,18 @@
   "version": 1,
   "tools": [
     {
+      "name": "ast-grep",
+      "repo": "ast-grep/ast-grep",
+      "version": "0.51.3",
+      "asset": "app-x86_64-pc-windows-msvc.zip",
+      "url": "https://github.com/ast-grep/ast-grep/releases/download/0.51.3/app-x86_64-pc-windows-msvc.zip",
+      "sha256": "1f27ff60ee033bdfe5d7ea781a869e410b2d882d6c84a6afea8280fc4bbf0716",
+      "size": 16612321,
+      "executable": "vendor/ast-grep/0.51.3/ast-grep.exe",
+      "license": "MIT",
+      "fetchedAt": "2026-12-24T15:19:22.946Z"
+    },
+    {
       "name": "fd",
       "repo": "sharkdp/fd",
       "version": "v10.5.2",
