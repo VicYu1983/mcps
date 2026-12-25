@@ -491,3 +491,10 @@ npm run automate:status                   # 已收錄工具與最新報告
 - 回傳檔案相對路徑、1-based 起訖行列（結束位置為不包含的邊界）及最多 1000 字的匹配文字。10 秒逾時與輸出大小上限；大量匹配請縮小搜尋範圍。
 - 只讀搜尋，固定 JSON 輸出，不提供 rewrite、interactive、update-all 或原生自訂語言執行。遵循 ast-grep 預設忽略規則，不遞迴追蹤符號連結。
 - 共用命令註冊表，MCP 與 Web API 同步支援。
+
+### yq (v4.55.1)
+- Upstream: https://github.com/mikefarah/yq/releases/tag/v4.55.1 (MIT).
+- Install through the accepted automation report: `npm run automate:fetch -- mikefarah/yq`.
+- `yq_version`: installed CLI version. `yq_read`: read a local YAML/JSON file as JSON documents, optionally selecting a path such as `["devices",0,"name"]`. No arbitrary expressions or write-back. File and output limits: 256 KiB; timeout: 10 seconds. Environment and file expression operators are disabled.
+- Example MCP input: `{"path":"C:/demo/config.yaml","format":"yaml","pathSegments":["devices",0,"name"]}`. YAML files may contain multiple documents; results are returned in file order. The same commands are available through the shared Web API.
+- Binary location: pinned `vendor/yq/v4.55.1/yq_windows_amd64.exe`, `.tools/yq/`, or set `YQ_BIN`. No account or network access is needed for use.

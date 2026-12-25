@@ -24,6 +24,18 @@
       "executable": "vendor/fd/v10.5.2/fd-v10.5.2-x86_64-pc-windows-msvc/fd.exe",
       "license": "Apache-2.0",
       "fetchedAt": "2026-12-10T17:12:50.126Z"
+    },
+    {
+      "name": "yq",
+      "repo": "mikefarah/yq",
+      "version": "v4.55.1",
+      "asset": "yq_windows_amd64.exe",
+      "url": "https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_windows_amd64.exe",
+      "sha256": "a9d709afb70d6ac5dc1a4e710560158c856b62041ca2759aa7fdb2b1f8929878",
+      "size": 16006656,
+      "executable": "vendor/yq/v4.55.1/yq_windows_amd64.exe",
+      "license": "MIT",
+      "fetchedAt": "2026-12-25T15:56:23.533Z"
     }
   ]
 }
