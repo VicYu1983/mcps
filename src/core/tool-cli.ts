@@ -12,6 +12,7 @@ import { ToolboxError } from './errors.js'
 
 export interface ToolRunOptions {
   timeoutMs: number
+  stdin?: string
   cwd?: string
   env?: Record<string, string>
   /** 非 0 退出時仍回傳結果，由呼叫方判讀（例如 CLI 用 exit code 表達語意）。 */
@@ -101,6 +102,7 @@ const defaultRunner: ToolRunner = (command, args, options) =>
     command,
     args,
     timeoutMs: options.timeoutMs,
+    ...(options.stdin !== undefined ? { stdin: options.stdin } : {}),
     ...(options.cwd ? { cwd: options.cwd } : {}),
     ...(options.env ? { env: options.env } : {}),
     ...(options.allowNonZeroExit !== undefined ? { allowNonZeroExit: options.allowNonZeroExit } : {}),

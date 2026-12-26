@@ -107,6 +107,8 @@ export interface RunToolOptions {
   /** 執行檔絕對路徑，通常來自 resolveToolBinary()。 */
   command: string
   args?: string[]
+  /** Optional UTF-8 stdin, limited to 1 MiB; never passed in argv. */
+  stdin?: string
   /** 逾時上限，預設 10 秒；逾時會終止子程序。 */
   timeoutMs?: number
   /** 每個輸出串流的上限，預設 1 MB；超過即終止並報錯。 */
@@ -127,6 +129,9 @@ export interface RunToolResult {
 
 /** 執行第三方 CLI 並收集輸出；錯誤一律轉成 ToolboxError。 */
 export async function runTool(options: RunToolOptions): Promise<RunToolResult> {
+  if (options.stdin !== undefined && Buffer.byteLength(options.stdin, 'utf8') > 1024 * 1024) {
+    throw new ToolboxError('invalid-parameter', 'CLI stdin exceeds 1 MiB')
+  }
   const timeoutMs = options.timeoutMs ?? 10_000
   const maxOutputBytes = options.maxOutputBytes ?? 1_000_000
   const startedAt = Date.now()
@@ -136,7 +141,7 @@ export async function runTool(options: RunToolOptions): Promise<RunToolResult> {
     const child = spawn(options.command, options.args ?? [], {
       cwd: options.cwd,
       env: minimalChildEnv(options.env),
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [options.stdin === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       windowsHide: true,
     })
 
@@ -144,6 +149,7 @@ export async function runTool(options: RunToolOptions): Promise<RunToolResult> {
     const stderrChunks: Buffer[] = []
     let stdoutBytes = 0
     let stderrBytes = 0
+    let stdinError: Error | undefined
     let settled = false
     let abortReason: 'timeout' | 'output-limit' | null = null
 
@@ -194,6 +200,11 @@ export async function runTool(options: RunToolOptions): Promise<RunToolResult> {
       })
     })
 
+    if (options.stdin !== undefined && child.stdin) {
+      child.stdin.on('error', error => { stdinError = error; child.kill() })
+      child.stdin.end(options.stdin, 'utf8')
+    }
+
     child.on('close', (code) => {
       settle(() => {
         if (abortReason === 'timeout') {
@@ -210,6 +221,10 @@ export async function runTool(options: RunToolOptions): Promise<RunToolResult> {
               details: { maxOutputBytes },
             }),
           )
+          return
+        }
+        if (stdinError) {
+          rejectPromise(new ToolboxError('job-failed', 'CLI could not consume stdin', { cause: stdinError }))
           return
         }
         const exitCode = code ?? -1

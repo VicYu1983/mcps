@@ -130,4 +130,12 @@ test('resolveToolBinary: 完全找不到時報 not-found', async () => {
   })
 })
 
+test('runTool: optional bounded UTF-8 stdin and default EOF', async () => {
+  const code = 'process.stdin.setEncoding("utf8"); process.stdin.on("data", s => process.stdout.write(s))'
+  const input = '測試,01\n'
+  const result = await runTool({ command: process.execPath, args: ['-e',code], stdin: input, timeoutMs: 5000 })
+  assert.equal(result.stdout,input)
+  await assert.rejects(runTool({ command: process.execPath, args: ['-e',code], stdin: 'x'.repeat(1024*1024+1) }), e => isToolboxError(e,'invalid-parameter'))
+})
+
 await run()

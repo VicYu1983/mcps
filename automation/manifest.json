@@ -14,6 +14,18 @@
       "fetchedAt": "2026-12-24T15:19:22.946Z"
     },
     {
+      "name": "dasel",
+      "repo": "TomWright/dasel",
+      "version": "v3.12.1",
+      "asset": "dasel_windows_amd64.exe",
+      "url": "https://github.com/TomWright/dasel/releases/download/v3.12.1/dasel_windows_amd64.exe",
+      "sha256": "29d73c87bec630fe3188309f043e022d3a1dcb5e282609a1f5727b57f36f2c5a",
+      "size": 13168128,
+      "executable": "vendor/dasel/v3.12.1/dasel_windows_amd64.exe",
+      "license": "MIT",
+      "fetchedAt": "2026-12-26T15:48:26.099Z"
+    },
+    {
       "name": "fd",
       "repo": "sharkdp/fd",
       "version": "v10.5.2",

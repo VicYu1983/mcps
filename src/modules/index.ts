@@ -26,6 +26,7 @@ import { createNodeRedModule, type NodeRedModuleOptions } from './node-red/index
 import { createRipgrepModule, type RipgrepModuleOptions } from './ripgrep/index.js'
 import { createSnmpModule, type SnmpModuleOptions } from './snmp/index.js'
 import { createYqModule, type YqModuleOptions } from './yq/index.js'
+import { createDaselModule, type DaselModuleOptions } from './dasel/index.js'
 import { createXknxModule, type XknxModuleOptions } from './xknx/index.js'
 
 export interface ModuleDeps {
@@ -53,6 +54,7 @@ export interface ModuleOverrides {
   ripgrep?: RipgrepModuleOptions
   astGrep?: AstGrepModuleOptions
   yq?: YqModuleOptions
+  dasel?: DaselModuleOptions
 }
 
 export interface LoadedModules {
@@ -77,6 +79,7 @@ export interface LoadedModules {
   ripgrep: ReturnType<typeof createRipgrepModule>
   astGrep: ReturnType<typeof createAstGrepModule>
   yq: ReturnType<typeof createYqModule>
+  dasel: ReturnType<typeof createDaselModule>
 }
 
 export function loadModules(
@@ -104,6 +107,7 @@ export function loadModules(
   const ripgrep = createRipgrepModule(overrides.ripgrep)
   const astGrep = createAstGrepModule(overrides.astGrep)
   const yq = createYqModule(overrides.yq)
+  const dasel = createDaselModule(overrides.dasel)
   registry.register(...(netscan.commands as AnyCommand[]))
   registry.register(...(modbus.commands as AnyCommand[]))
   registry.register(...(mqttx.commands as AnyCommand[]))
@@ -124,6 +128,7 @@ export function loadModules(
   registry.register(...(ripgrep.commands as AnyCommand[]))
   registry.register(...(astGrep.commands as AnyCommand[]))
   registry.register(...(yq.commands as AnyCommand[]))
+  registry.register(...(dasel.commands as AnyCommand[]))
   return {
     netscan,
     modbus,
@@ -145,5 +150,6 @@ export function loadModules(
     ripgrep,
     astGrep,
     yq,
+    dasel,
   }
 }

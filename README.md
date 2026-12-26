@@ -498,3 +498,9 @@ npm run automate:status                   # 已收錄工具與最新報告
 - `yq_version`: installed CLI version. `yq_read`: read a local YAML/JSON file as JSON documents, optionally selecting a path such as `["devices",0,"name"]`. No arbitrary expressions or write-back. File and output limits: 256 KiB; timeout: 10 seconds. Environment and file expression operators are disabled.
 - Example MCP input: `{"path":"C:/demo/config.yaml","format":"yaml","pathSegments":["devices",0,"name"]}`. YAML files may contain multiple documents; results are returned in file order. The same commands are available through the shared Web API.
 - Binary location: pinned `vendor/yq/v4.55.1/yq_windows_amd64.exe`, `.tools/yq/`, or set `YQ_BIN`. No account or network access is needed for use.
+
+### Dasel (v3.12.1)
+- [Official release](https://github.com/TomWright/dasel/releases/tag/v3.12.1), MIT; accepted Windows x64 release via `npm run automate:fetch -- TomWright/dasel`.
+- `dasel_version` reports the installed version. `dasel_csv_check` accepts CSV text and 1–4 exact compound-key headers; example: `{"csvText":"bus,station,point\nA,01,003\nA,01,003\nB,01,003","keyColumns":["bus","station","point"]}`.
+- Groups duplicate nonblank keys by exact string values, preserving leading zeros and separate buses; reports blank-key data record numbers. Unique plain headers required; quoted field values supported. Data record indices are 1-based (not physical line numbers).
+- Fixed offline CSV-to-JSON conversion; no arbitrary expressions, paths, network or write-back. 256 KiB input, 512 KiB CLI output, 2000 rows, 10-second timeout; up to 100 groups/indices returned with full counts and truncation flag. Uses existing shared MCP/Web commands. Binary under `vendor/dasel/v3.12.1/dasel_windows_amd64.exe`, `.tools/dasel/`, or `DASEL_BIN`.
