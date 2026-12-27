@@ -26,6 +26,10 @@ export const GUIDE_ORDER = [
   'node-red',
   'xknx',
   'mosquitto',
+  'tshark',
+  'opcua',
+  'z2m',
+  'onvif',
 ];
 
 export const GUIDES = {
@@ -1354,4 +1358,236 @@ export const GUIDES = {
       'test_config 只驗證設定檔，不啟動 broker；輸出上限 30000 字元。',
     ],
   },
+  tshark: {
+  "icon": "TSH",
+  "prefix": "tshark_",
+  "title": "TShark 封包分析",
+  "tagline": "讀取已儲存封包、協定分佈與異常資訊",
+  "overview": "用 Wireshark 的命令列解碼引擎分析本地 PCAP / PCAPNG；不啟動即時擷取。先統計協定，再以 display filter 與欄位定位實際通訊。",
+  "prerequisites": [
+    "Wireshark/TShark CLI（vic-worknote 的 .tools/tshark/portable/App/Wireshark 已核對官方 5.0.1；其他電腦可使用 TSHARK_BIN / CAPINFOS_BIN）。",
+    "既有且經授權的本地 .pcap 或 .pcapng；每檔最多 100 MiB。"
+  ],
+  "examples": [
+    {
+      "tool": "tshark_version",
+      "note": "確認本機版本",
+      "input": {}
+    },
+    {
+      "tool": "tshark_weak_current_scan",
+      "note": "分析自行提供的合成檔案；請替換檔案路徑",
+      "input": {
+        "pcapPath": "C:/demo/sample.pcap"
+      }
+    },
+    {
+      "tool": "tshark_read_pcap",
+      "note": "Modbus 功能碼與暫存器欄位",
+      "input": {
+        "pcapPath": "C:/demo/sample.pcap",
+        "displayFilter": "modbus",
+        "fields": [
+          "frame.number",
+          "modbus.func_code",
+          "modbus.regval_uint16"
+        ]
+      }
+    }
+  ],
+  "safety": [
+    "只讀本地封包檔，不啟動擷取、不注入封包；關閉 DNS 名稱解析。",
+    "PCAP 可能包含地址、認證資料或隱私；勿外傳。零筆只代表這份封包中的解碼結果。"
+  ],
+  "steps": [
+    {
+      "title": "確認版本",
+      "body": "選 tshark_version；先驗證本地分析器是否取得。"
+    },
+    {
+      "title": "協定分佈",
+      "body": "選 tshark_weak_current_scan 或 tshark_pcap_summary，填入檔案絕對路徑。"
+    },
+    {
+      "title": "比對請求與回應",
+      "body": "用 tshark_read_pcap 選欄位與 modbus 或 mqtt 等 displayFilter；用 tshark_expert_info 查異常分組。"
+    }
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "找不到 CLI",
+      "fix": "核對本地可攜版或 TSHARK_BIN；不需為離線分析另安裝 Npcap。"
+    },
+    {
+      "symptom": "查不到特定協定",
+      "fix": "先用 tshark_list_protocols 確認 dissector 名稱，檢查封包是否完整／加密。"
+    }
+  ]
+},
+  opcua: {
+  "icon": "OPC",
+  "prefix": "opcua_",
+  "title": "OPC UA 唯讀診斷",
+  "tagline": "NodeId、品質碼、時間戳與訂閱",
+  "overview": "NodeOPCUA 客戶端在獨立限時程序執行。協助對照閘道、PLC、SCADA 的命名空間與節點狀態；不提供寫入或方法呼叫。",
+  "prerequisites": [
+    "已授權的私有 IP OPC UA endpoint（opc.tcp://IP:port）。",
+    "正式案場使用 Basic256Sha256 SignAndEncrypt 與預先信任的 OPCUA_PKI_DIR；帳密僅讀環境變數 OPCUA_USERNAME / OPCUA_PASSWORD。None 僅用匿名、經允許的測試端點。"
+  ],
+  "examples": [
+    {
+      "tool": "opcua_parse_nodeid",
+      "note": "離線 NodeId 格式",
+      "input": {
+        "nodeId": "ns=2;s=DemoAHU.Temp"
+      }
+    },
+    {
+      "tool": "opcua_read",
+      "note": "本機模擬端點，需已啟動測試 Server",
+      "input": {
+        "url": "opc.tcp://127.0.0.1:4840",
+        "nodeId": "ns=2;s=DemoAHU.Temp"
+      }
+    }
+  ],
+  "safety": [
+    "只讀、只連明確指定私有 IP；NodeId 受限、瀏覽/訂閱/輸出有界。",
+    "不自動信任未知憑證，不將密碼送到未驗證／無加密端點。"
+  ],
+  "steps": [
+    {
+      "title": "探索與命名空間",
+      "body": "opcua_discover 看安全政策、opcua_server_info 核對 NamespaceArray。"
+    },
+    {
+      "title": "找點位",
+      "body": "opcua_browse 或 opcua_resolve_path 尋找指定 NodeId。"
+    },
+    {
+      "title": "判斷讀值",
+      "body": "opcua_read 檢查品質和兩種時間戳，opcua_subscribe_once 短時間觀察資料變化。"
+    }
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "安全政策不相容",
+      "fix": "先檢查 endpoint 與憑證信任；不要關閉正式設備安全。"
+    },
+    {
+      "symptom": "沒收到變化事件",
+      "fix": "短時間無事件不代表離線，確認 server status、更新條件與時間戳。"
+    }
+  ]
+},
+  z2m: {
+  "icon": "Z2M",
+  "prefix": "z2m_",
+  "title": "Zigbee2MQTT 診斷",
+  "tagline": "橋接狀態、設備配對、群組與遙測",
+  "overview": "使用 MQTT 客戶端訂閱固定 Zigbee2MQTT 診斷主題，檢查 bridge、interview、availability 與單一設備遙測。",
+  "prerequisites": [
+    "MQTT broker 私有 IP、授權診斷訂閱所需主題。",
+    "帳密僅讀 Z2M_MQTT_USERNAME / Z2M_MQTT_PASSWORD；非 loopback 使用帳密須 TLS，必要時依本機信任憑證配置。"
+  ],
+  "examples": [
+    {
+      "tool": "z2m_parse_topic",
+      "note": "離線識別控制主題",
+      "input": {
+        "topic": "zigbee2mqtt/demo/set"
+      }
+    },
+    {
+      "tool": "z2m_device_state",
+      "note": "本機模擬 broker 範例",
+      "input": {
+        "host": "127.0.0.1",
+        "friendlyName": "demo"
+      }
+    }
+  ],
+  "safety": [
+    "不發佈、不觸發 set/get、bridge/request 或配對。",
+    "保留 retained 標記；沒有資料或舊資料都不等於設備離線。"
+  ],
+  "steps": [
+    {
+      "title": "先查橋接",
+      "body": "z2m_bridge_state 和 z2m_bridge_info。"
+    },
+    {
+      "title": "再查設備",
+      "body": "z2m_list_devices、z2m_list_groups 與 z2m_availability。"
+    },
+    {
+      "title": "看單點",
+      "body": "z2m_device_state 填 friendlyName；z2m_validate_config 可離線檢查 YAML。"
+    }
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "無 retained 訊息",
+      "fix": "等待新回報或核對 baseTopic、ACL、availability 設定。"
+    },
+    {
+      "symptom": "無法配對／interview",
+      "fix": "查看設備清單狀態，使用原廠／管理工具修正，不由診斷程式控制。"
+    }
+  ]
+},
+  onvif: {
+  "icon": "ONV",
+  "prefix": "onvif_",
+  "title": "ONVIF 攝影機查詢",
+  "tagline": "SOAP 服務、攝影機時鐘、Profile 與串流 URI",
+  "overview": "固定 ONVIF Get* SOAP 診斷，先確認 ONVIF 端點再查攝影機資訊、Media v1 Profiles、串流 URI 和 PTZ 狀態。",
+  "prerequisites": [
+    "明確指定的私有 IP 與 ONVIF 服務路徑／埠。",
+    "帳密由 ONVIF_USERNAME / ONVIF_PASSWORD 環境變數送 WS-Security PasswordDigest；HTTPS 不停用憑證驗證。"
+  ],
+  "examples": [
+    {
+      "tool": "onvif_about",
+      "note": "離線診斷流程",
+      "input": {}
+    },
+    {
+      "tool": "onvif_profiles",
+      "note": "僅本機模擬設備範例",
+      "input": {
+        "host": "127.0.0.1",
+        "port": 8000
+      }
+    }
+  ],
+  "safety": [
+    "只有 Get 操作，無 PTZ 移動、回復原廠或設定寫入。",
+    "不追蹤對方公告網址／HTTP redirect，遮罩 URI 使用者資訊及查詢字串；沒有播放或儲存影像。"
+  ],
+  "steps": [
+    {
+      "title": "確認通訊",
+      "body": "onvif_check_endpoint 及 onvif_system_datetime 確認 SOAP 與時間。"
+    },
+    {
+      "title": "設備和服務",
+      "body": "onvif_device_info、onvif_capabilities、onvif_profiles。"
+    },
+    {
+      "title": "串流資訊",
+      "body": "使用 Profile token 讀取 onvif_stream_uri 或 onvif_snapshot_uri，再依法授權用 ffprobe 確認串流。"
+    }
+  ],
+  "troubleshooting": [
+    {
+      "symptom": "有開埠但非 ONVIF",
+      "fix": "確認廠牌啟用了 ONVIF、使用正確路徑，必要時先查時間。"
+    },
+    {
+      "symptom": "Media2 或 Digest-only",
+      "fix": "此版使用 Media v1 與 WS-Security；依廠商支援情形使用原廠工具。"
+    }
+  ]
+},
 };

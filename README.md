@@ -478,7 +478,7 @@ npm run automate:status                   # 已收錄工具與最新報告
 
 ## 未做的部分
 
-- **Web 前端**：`/api/commands` 与十七个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`、`view-iperf3.js`、`view-ffprobe.js`、`view-snmp.js`、`view-esphome.js`、`view-nmap.js`、`view-go2rtc.js`、`view-node-red.js`、`view-xknx.js`、`view-mosquitto.js`）已实现；中央教学页（`guides.js` + `view-guide.js`）覆盖十七个模块，但还没有通用表单渲染器，新模块要自己写一页面板与一份教学。
+- **Web 前端**：`/api/commands` 与十七个面板（`view-addressbook.js`、`view-netscan.js`、`view-fd.js`、`view-modbus.js`、`view-mbpoll.js`、`view-mqttx.js`、`view-mediamtx.js`、`view-bacnet.js`、`view-iperf3.js`、`view-ffprobe.js`、`view-snmp.js`、`view-esphome.js`、`view-nmap.js`、`view-go2rtc.js`、`view-node-red.js`、`view-xknx.js`、`view-mosquitto.js`）已实现；中央教学页（`guides.js` + `view-guide.js`）覆盖十七个模块，但另新增四個弱電診斷面板與其教學，使用共用參數 JSON 編輯器。
 - **鉴权**：本地单用户场景不需要；若要远程部署，必须在 HTTP 层加 OAuth 2.1 或 token 校验。
 - **其他模块**：serial-485 / 案场检查器等可按同一模式迁移。
 
@@ -504,3 +504,23 @@ npm run automate:status                   # 已收錄工具與最新報告
 - `dasel_version` reports the installed version. `dasel_csv_check` accepts CSV text and 1–4 exact compound-key headers; example: `{"csvText":"bus,station,point\nA,01,003\nA,01,003\nB,01,003","keyColumns":["bus","station","point"]}`.
 - Groups duplicate nonblank keys by exact string values, preserving leading zeros and separate buses; reports blank-key data record numbers. Unique plain headers required; quoted field values supported. Data record indices are 1-based (not physical line numbers).
 - Fixed offline CSV-to-JSON conversion; no arbitrary expressions, paths, network or write-back. 256 KiB input, 512 KiB CLI output, 2000 rows, 10-second timeout; up to 100 groups/indices returned with full counts and truncation flag. Uses existing shared MCP/Web commands. Binary under `vendor/dasel/v3.12.1/dasel_windows_amd64.exe`, `.tools/dasel/`, or `DASEL_BIN`.
+
+## 2026-12-27 弱電工具包整合（手動任務）
+
+已讀取 Vic 提供的 13 組（2026/12/14–26）Python 參考工具，重用相同架構的 9 組既有模組：iperf3、ffprobe、net-snmp、ESPHome、Nmap、go2rtc、Node-RED（含既有操控版）、XKNX、Mosquitto。新增 **4 個 TypeScript 模組、37 個唯讀命令**；共用 MCP / Web API 登錄及 Web 四個診斷面板，保留既有操作。沒有執行附件 Python、安裝系統驅動或複製現場資料。
+
+| 模組 | 工具與用途 |
+| --- | --- |
+| TShark | tshark_version/help/list_interfaces/list_protocols/pcap_summary/read_pcap/weak_current_scan/expert_info/check_filter：只分析已儲存且授權的封包，不擷取、注入或解析任意 payload。 |
+| OPC UA | opcua_version/help/discover/server_info/browse/read/resolve_path/subscribe_once/parse_nodeid：節點樹、品質碼、時間戳及有界唯讀訂閱。 |
+| Zigbee2MQTT | z2m_about/validate_config/bridge_state/bridge_info/list_devices/list_groups/availability/device_state/parse_topic：設定檔靜態檢查與固定主題訂閱，無 publish。 |
+| ONVIF | onvif_about/parse_discovery/check_endpoint/system_datetime/device_info/capabilities/profiles/stream_uri/snapshot_uri/ptz_status：固定 SOAP Get*，Media v1、WS-Security PasswordDigest、禁止導向或 DTD，遮罩 URI 憑證。 |
+
+### 安裝及安全界線
+
+- TShark 5.0.1 使用 [Wireshark 官方可攜版](https://www.wireshark.org/download/win64/) 。本機已將 App/Wireshark 解出於 Git 忽略的 .tools/tshark/portable/App/Wireshark，官方 SHA-256 d27292221b0135bd4749e7b3ccb0d3527927d14d096154fdf5135f71825e1790 與 Wireshark Foundation Authenticode 簽章均吻合。GPL-2.0-or-later 外部工具、不隨本 MIT 專案散布；不是每日自動發現白名單新增，既有每日政策不變。其他電腦可自行安裝官方 Wireshark/TShark，或以 TSHARK_BIN / CAPINFOS_BIN 指定可用檔案；離線讀檔不需安裝 Npcap。僅接受本地 pcap/pcapng、有效檔頭、最多 100 MiB，輸出數量／位元組上限；範例 `{"pcapPath":"C:/demo/sample.pcap","displayFilter":"modbus","fields":["frame.number","modbus.func_code","modbus.regval_uint16"]}`。
+- OPC UA 使用 node-opcua-client 2.198.5，執行獨立有界 worker。None 僅匿名。正式 endpoint 建議 Basic256Sha256 SignAndEncrypt；OPCUA_PKI_DIR 由現場管理者預先配置可信憑證，若須帳密用環境變數 OPCUA_USERNAME / OPCUA_PASSWORD，未信任／無加密的連線不送密碼。禁止寫入、method call、公網或任意主機名。Read 狀態不等於現場動作結果。
+- Zigbee2MQTT 使用 mqtt 5.18.1、yaml 2.9.1；固定診斷 topic 不發佈。Z2M_MQTT_USERNAME/PASSWORD 只由環境讀取；非 loopback 帳密須 TLS。設備狀態僅回傳允許的常用欄位；無 retained／新訊息不代表 offline。Availability 預設只收單層裝置名。
+- ONVIF 使用 saxes 6.0.0 解析有界 XML，阻擋 DTD/ENTITY、限制深度、私有 IP 且禁止 redirect。ONVIF_USERNAME/PASSWORD 由環境變數讀取。GetSystemDateAndTime 初始探測不送帳密；其他 Get 操作可送 PasswordDigest。HTTPS 依系統信任設定。Media2-only、HTTP Digest-only 或個別廠商差異需相容工具。未下載影像或連實際攝影機。
+- 網路命令限使用者已授權的測試／案場端點。範例使用本地合成封包、loopback MQTT、SOAP 與 OPC UA 測試伺服器，不碰實際設備。PCAP 可能含憑證與隱私，不應轉傳給不適當讀者。
+- 參考官方資料：[TShark 手冊](https://www.wireshark.org/docs/man-pages/tshark.html)、[NodeOPCUA client](https://github.com/node-opcua/node-opcua/tree/master/packages/node-opcua-client)、[Zigbee2MQTT MQTT Topics](https://www.zigbee2mqtt.io/guide/usage/mqtt_topics_and_messages.html)、[ONVIF specifications](https://www.onvif.org/profiles/specifications/)。

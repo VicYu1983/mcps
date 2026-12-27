@@ -28,6 +28,10 @@ import { createSnmpModule, type SnmpModuleOptions } from './snmp/index.js'
 import { createYqModule, type YqModuleOptions } from './yq/index.js'
 import { createDaselModule, type DaselModuleOptions } from './dasel/index.js'
 import { createXknxModule, type XknxModuleOptions } from './xknx/index.js'
+import { createTsharkModule, type TsharkModuleOptions } from './tshark/index.js'
+import { createOpcuaModule, type OpcuaModuleOptions } from './opcua/index.js'
+import { createZ2mModule, type Z2mModuleOptions } from './z2m/index.js'
+import { createOnvifModule, type OnvifModuleOptions } from './onvif/index.js'
 
 export interface ModuleDeps {
   jobs: JobManager
@@ -55,6 +59,10 @@ export interface ModuleOverrides {
   astGrep?: AstGrepModuleOptions
   yq?: YqModuleOptions
   dasel?: DaselModuleOptions
+  tshark?: TsharkModuleOptions
+  opcua?: OpcuaModuleOptions
+  z2m?: Z2mModuleOptions
+  onvif?: OnvifModuleOptions
 }
 
 export interface LoadedModules {
@@ -80,6 +88,10 @@ export interface LoadedModules {
   astGrep: ReturnType<typeof createAstGrepModule>
   yq: ReturnType<typeof createYqModule>
   dasel: ReturnType<typeof createDaselModule>
+  tshark: ReturnType<typeof createTsharkModule>
+  opcua: ReturnType<typeof createOpcuaModule>
+  z2m: ReturnType<typeof createZ2mModule>
+  onvif: ReturnType<typeof createOnvifModule>
 }
 
 export function loadModules(
@@ -108,6 +120,10 @@ export function loadModules(
   const astGrep = createAstGrepModule(overrides.astGrep)
   const yq = createYqModule(overrides.yq)
   const dasel = createDaselModule(overrides.dasel)
+  const tshark = createTsharkModule(overrides.tshark)
+  const opcua = createOpcuaModule(overrides.opcua)
+  const z2m = createZ2mModule(overrides.z2m)
+  const onvif = createOnvifModule(overrides.onvif)
   registry.register(...(netscan.commands as AnyCommand[]))
   registry.register(...(modbus.commands as AnyCommand[]))
   registry.register(...(mqttx.commands as AnyCommand[]))
@@ -129,6 +145,10 @@ export function loadModules(
   registry.register(...(astGrep.commands as AnyCommand[]))
   registry.register(...(yq.commands as AnyCommand[]))
   registry.register(...(dasel.commands as AnyCommand[]))
+  registry.register(...(tshark.commands as AnyCommand[]))
+  registry.register(...(opcua.commands as AnyCommand[]))
+  registry.register(...(z2m.commands as AnyCommand[]))
+  registry.register(...(onvif.commands as AnyCommand[]))
   return {
     netscan,
     modbus,
@@ -151,5 +171,9 @@ export function loadModules(
     astGrep,
     yq,
     dasel,
+    tshark,
+    opcua,
+    z2m,
+    onvif,
   }
 }
