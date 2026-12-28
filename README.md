@@ -450,7 +450,7 @@ npm test            # 236 个用例，24 个文件
 
 ## 自动收錄候選 CLI
 
-`automation/` 是「每天找一個熱門、開源、免登入的 CLI」的確定性管線：
+`automation/` 是「每天找一個實用、開源、免登入的 CLI」的確定性管線：
 
 ```bash
 npm run automate:discover                 # 匿名搜尋 GitHub，寫 automation/reports/<date>.md|json
@@ -459,6 +459,11 @@ npm run automate:status                   # 已收錄工具與最新報告
 ```
 
 規則（`automation/policy.mts`）：
+
+- 優先 Agent 通用工作能力：PDF／OCR、試算表／CSV、語法與設定驗證、文件／版本比對、重複檔案辨識、檔案中繼資料及完整性檢查；九組針對性搜尋，星數至少 100，依類別交錯挑選候選。
+- 搜尋只讀公開 GitHub metadata；工具仍需人工／Agent 核對官方授權與 release，確認無需帳號及可離線使用；同功能不重複整合。
+- 只包裝明確的唯讀、限量查詢／檢查功能（不批次刪除、移動或覆寫檔案）；60 MiB 資產上限同時在探索與下載階段檢查。
+- `npm run automate:discover -- --refresh` 可依新政策重新檢查先前拒絕的候選及 release，仍遵守原本准入限制。
 
 - 授權白名單：MIT / Apache-2.0 / BSD / ISC / MPL-2.0 / Unlicense 等；GPL 系列只進報告。
 - 只收 Windows x64 **可攜** asset（zip / tar / 單一 exe）；installer、msi、deb、rpm 一律拒絕。

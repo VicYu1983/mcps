@@ -16,6 +16,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getLatestRelease, searchRepositories, sleep } from './github.mts'
 import {
+  DISCOVERY_QUERIES,
+  MAX_ASSET_BYTES,
+  rankShortlist,
   evaluate,
   formatBytes,
   precheck,
@@ -34,21 +37,13 @@ const MANIFEST_FILE = path.join(AUTOMATION_DIR, 'manifest.json')
 const VENDOR_DIR = path.join(ROOT, 'vendor')
 const MODULES_DIR = path.join(ROOT, 'src', 'modules')
 
-const QUERIES = [
-  { id: 'general', q: 'topic:cli stars:>8000 pushed:>2025-12-01 archived:false fork:false' },
-  { id: 'format-json', q: 'topic:json stars:>5000 pushed:>2025-12-01 archived:false fork:false' },
-  { id: 'format-yaml', q: 'topic:yaml stars:>3000 pushed:>2025-12-01 archived:false fork:false' },
-  { id: 'search', q: 'topic:grep stars:>2000 pushed:>2025-12-01 archived:false fork:false' },
-  { id: 'hash', q: 'topic:hash stars:>3000 pushed:>2025-12-01 archived:false fork:false' },
-  { id: 'http', q: 'topic:http-client stars:>3000 pushed:>2025-12-01 archived:false fork:false' },
-]
+const QUERIES = DISCOVERY_QUERIES
 
 const QUERY_GAP_MS = 7000
 const RELEASE_GAP_MS = 700
 const RELEASE_CACHE_MS = 24 * 60 * 60 * 1000
 const SHORTLIST_LIMIT = 20
 const REJECTED_SKIP_DAYS = 14
-const MAX_ASSET_BYTES = 60 * 1024 * 1024
 
 interface SeenEntry {
   checkedAt: string
@@ -220,7 +215,7 @@ async function discover(refresh: boolean): Promise<void> {
   for (const repo of found.values()) {
     if (wrapped.has(repo.name.toLowerCase())) continue
     const seenEntry = seen.repos[repo.fullName]
-    if (seenEntry?.decision === 'rejected' && isFresh(seenEntry.checkedAt, REJECTED_SKIP_DAYS * 86400000)) {
+    if (!refresh && seenEntry?.decision === 'rejected' && isFresh(seenEntry.checkedAt, REJECTED_SKIP_DAYS * 86400000)) {
       continue
     }
     const reasons = precheck(repo)
@@ -228,10 +223,10 @@ async function discover(refresh: boolean): Promise<void> {
     else shortlist.push(repo)
   }
   rejected.sort((a, b) => b.repo.stars - a.repo.stars)
-  shortlist.sort((a, b) => b.stars - a.stars)
+  const ranked = rankShortlist(shortlist)
 
   const candidates: ReportCandidate[] = []
-  for (const repo of shortlist.slice(0, SHORTLIST_LIMIT)) {
+  for (const repo of ranked.slice(0, SHORTLIST_LIMIT)) {
     const cached = cache.repos[repo.fullName]
     let release: ReleaseInfo | null
     if (!refresh && cached && isFresh(cached.fetchedAt, RELEASE_CACHE_MS)) {
@@ -337,6 +332,12 @@ async function fetchTool(fullName: string, force: boolean): Promise<void> {
   }
 
   const { repo, release, asset } = candidate
+  // Reports may predate the current policy: recheck before every download.
+  const validation = evaluate(repo, release)
+  if (validation.decision !== 'accepted' || !validation.asset ||
+      validation.asset.name !== asset.name || validation.asset.size !== asset.size || validation.asset.url !== asset.url) {
+    throw new Error('候選報告不符合目前政策，請重新執行 discover：' + validation.reasons.join('；'))
+  }
   if (/(?:^|[-_.])(?:installer|setup|install)(?:[-_.]|$)|\.(?:msi|pkg|deb|rpm|dmg|apk|snap|appimage)$/i.test(asset.name)) {
     throw new Error(`拒絕下載安裝器或系統套件：${asset.name}`)
   }

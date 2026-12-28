@@ -53,6 +53,20 @@ const ALLOWED_LICENSES = new Set([
   'BSL-1.0',
 ])
 
+export const DISCOVERY_QUERIES = [
+  { id: 'document-pdf', q: 'pdf cli in:name,description,topics stars:>=100 pushed:>2025-12-01 archived:false fork:false' },
+  { id: 'document-ocr', q: 'ocr cli in:name,description,topics stars:>=100 pushed:>2025-12-01 archived:false fork:false' },
+  { id: 'spreadsheet', q: 'spreadsheet cli in:name,description,topics stars:>=100 pushed:>2025-12-01 archived:false fork:false' },
+  { id: 'tabular', q: 'csv cli in:name,description,topics stars:>=100 pushed:>2025-12-01 archived:false fork:false' },
+  { id: 'config-validation', q: 'schema cli in:name,description,topics stars:>=100 pushed:>2025-12-01 archived:false fork:false' },
+  { id: 'diff', q: 'diff cli in:name,description,topics stars:>=100 pushed:>2025-12-01 archived:false fork:false' },
+  { id: 'file-duplicates', q: 'duplicate files cli in:name,description,topics stars:>=100 pushed:>2025-12-01 archived:false fork:false' },
+  { id: 'file-metadata', q: 'metadata cli in:name,description,topics stars:>=100 pushed:>2025-12-01 archived:false fork:false' },
+  { id: 'file-integrity', q: 'checksum cli in:name,description,topics stars:>=100 pushed:>2025-12-01 archived:false fork:false' },
+] as const
+
+export const MAX_ASSET_BYTES = 60 * 1024 * 1024
+
 interface CategoryRule {
   id: string
   label: string
@@ -61,6 +75,11 @@ interface CategoryRule {
 
 /** 白名單分類：只收非互動、可安全以 request/response 包裝的工具。 */
 const CATEGORY_RULES: readonly CategoryRule[] = [
+  { id: 'document', label: '文件理解', pattern: /\b(pdf|ocr|docx|document (?:extraction|text|conversion)|text extraction|optical character recognition)\b/i },
+  { id: 'spreadsheet', label: '試算表/表格', pattern: /\b(xlsx|xls|spreadsheet|csv|tsv|tabular)\b/i },
+  { id: 'validation', label: '設定與語法驗證', pattern: /\b(schema|lint|linter|syntax validation|config validation|configuration validation)\b/i },
+  { id: 'diff', label: '版本與內容比對', pattern: /\b(diff|diffing|comparison|compare)\b/i },
+  { id: 'file-analysis', label: '檔案分析', pattern: /\b(duplicate files|file duplicates|deduplicat(?:e|ion|or)|metadata|file inventory)\b/i },
   { id: 'format', label: '格式處理', pattern: /\b(json|jsonl|yaml|toml|csv|tsv|xml|ini)\b/i },
   { id: 'search', label: '文字搜尋', pattern: /\b(grep|regexp?|search(es|er)?|find|finder)\b/i },
   {
@@ -84,7 +103,7 @@ const AUTH =
 
 /** 會執行任意命令、當服務跑、碰到敏感資料，或不適合自動包裝。 */
 const UNSAFE =
-  /\b(benchmark|load test|test(?:s|ing)?|fuzz(er|ing)?|pentest|exploit|vulnerabilit(y|ies)|scanner|proxy|vpn|daemon|kubernetes|docker|cloud|ai|llm|gpt|openai|installer|password|secret|vault|wallet|blockchain)\b/i
+  /\b(benchmark|load test|test(?:s|ing)?|fuzz(er|ing)?|pentest|exploit|vulnerabilit(y|ies)|scanner|proxy|vpn|daemon|kubernetes|docker|cloud|deploy(?:ment|ments)?|migrations?|agentic|vlm|ai|llm|gpt|openai|installer|password|secret|vault|wallet|blockchain)\b/i
 
 /** 函式庫/SDK/框架不是獨立 CLI。 */
 const LIBRARY = /\b(library|sdk|framework|bindings?|plugin|extension)\b/i
@@ -100,13 +119,27 @@ const PORTABLE_EXT = /\.(zip|tar\.gz|tgz|tar\.xz|exe)$/i
 const NON_PORTABLE = /\.(msi|pkg|deb|rpm|dmg|apk|snap|appimage)$/i
 const CHECKSUM_ASSET = /(?:^|[-_.])(?:sha(?:256|512)?sums?|checksums?)(?:[-_.]|$)|\.(?:sig|asc|sha256|sha512|pem)$/i
 const INSTALLER_ASSET = /(?:^|[-_.])(?:installer|setup|install)(?:[-_.]|$)/i
-const UNWANTED_ARCH = /(?:^|[-_.])(?:aarch64|arm64|armv7|i686|i386|win32|32bit|debug|symbols)(?:[-_.]|$)/i
+const UNWANTED_ARCH = /(?:^|[-_.])(?:aarch64|arm64|armv7|i686|i386|32bit|debug|symbols|darwin|linux|macos|osx)(?:[-_.]|$)/i
 
 export function classify(text: string): { id: string; label: string } | null {
   for (const rule of CATEGORY_RULES) {
     if (rule.pattern.test(text)) return { id: rule.id, label: rule.label }
   }
   return null
+}
+
+/** 每類各取一個再循環，避免熱門類別霸佔 release 配額。 */
+export function rankShortlist(repos: readonly RepoSummary[]): RepoSummary[] {
+  const buckets = CATEGORY_RULES.map(rule => repos
+    .filter(repo => classify([repo.name, repo.description ?? '', ...repo.topics].join(' '))?.id === rule.id)
+    .sort((a, b) => b.stars - a.stars || a.fullName.localeCompare(b.fullName)))
+  const result: RepoSummary[] = []
+  for (let index = 0; buckets.some(bucket => index < bucket.length); index += 1) {
+    for (const bucket of buckets) {
+      if (bucket[index]) result.push(bucket[index]!)
+    }
+  }
+  return result
 }
 
 export function pickWindowsAsset(assets: readonly ReleaseAsset[]): ReleaseAsset | null {
@@ -164,6 +197,7 @@ export function evaluate(repo: RepoSummary, release: ReleaseInfo | null): Evalua
   if (!release) reasons.push('沒有 GitHub Release')
   const asset = release ? pickWindowsAsset(release.assets) : null
   if (release && !asset) reasons.push('沒有 Windows x64 可攜 asset')
+  if (asset && asset.size > MAX_ASSET_BYTES) reasons.push(`asset ${formatBytes(asset.size)} 超過上限 ${formatBytes(MAX_ASSET_BYTES)}`)
   return {
     decision: reasons.length === 0 ? 'accepted' : 'rejected',
     reasons,
