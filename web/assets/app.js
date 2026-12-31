@@ -176,6 +176,7 @@ const MODULES = [
     desc: '包裝 Mosquitto：版本／說明、離線驗證 mosquitto.conf、$SYS 系統主題、單次訂閱與 topic filter 比對；只訂閱不發佈，帳密只讀環境變數，broker 僅限私有 IP。',
     create: createMosquittoView,
   },
+  { id: 'xan', prefix: 'xan_', icon: 'CSV', title: 'Xan CSV 版本比對', desc: '依精確複合鍵比對兩份 CSV，辨識僅左側、僅右側及欄位差異；不改原檔。', create: createDiagnosticView },
   { id: 'tshark', prefix: 'tshark_', icon: 'TSH', title: 'TShark 封包分析', desc: '讀取已儲存的 PCAP／PCAPNG、欄位與弱電協定統計；不擷取現場流量。需另備 TShark。', create: createDiagnosticView },
   { id: 'opcua', prefix: 'opcua_', icon: 'OPC', title: 'OPC UA 唯讀診斷', desc: '探索 endpoint、瀏覽 NodeId、讀取品質與時間戳、短時間訂閱。安控需受信任 PKI。', create: createDiagnosticView },
   { id: 'z2m', prefix: 'z2m_', icon: 'Z2M', title: 'Zigbee2MQTT 診斷', desc: '橋接狀態、配對設備、群組與可用性／狀態，僅訂閱，不發佈。', create: createDiagnosticView },

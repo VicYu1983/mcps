@@ -510,6 +510,13 @@ npm run automate:status                   # 已收錄工具與最新報告
 - Groups duplicate nonblank keys by exact string values, preserving leading zeros and separate buses; reports blank-key data record numbers. Unique plain headers required; quoted field values supported. Data record indices are 1-based (not physical line numbers).
 - Fixed offline CSV-to-JSON conversion; no arbitrary expressions, paths, network or write-back. 256 KiB input, 512 KiB CLI output, 2000 rows, 10-second timeout; up to 100 groups/indices returned with full counts and truncation flag. Uses existing shared MCP/Web commands. Binary under `vendor/dasel/v3.12.1/dasel_windows_amd64.exe`, `.tools/dasel/`, or `DASEL_BIN`.
 
+
+### Xan (0.61.0)
+- [Official release](https://github.com/medialab/xan/releases/tag/0.61.0), Unlicense OR MIT; policy-approved Windows x64 ZIP fetched via `npm run automate:fetch -- medialab/xan`. Official published and companion SHA-256: `5f7bef4dcffbfb3a3a937ac180ed76cdf966cb13647251beffddb84d01c1ae54`. [MIT notice](https://github.com/medialab/xan/blob/0.61.0/LICENSE-MIT) and [Unlicense](https://github.com/medialab/xan/blob/0.61.0/UNLICENSE) retained alongside the local binary.
+- `xan_version` reads the installed CLI version. `xan_csv_compare` compares two CSV texts by 1–4 exact compound-key headers (e.g. bus, station, point), preserving leading zeros, case and quoted cell values. Same unique column set required; columns may be reordered. UTF-8 BOM supported; blank/duplicate keys, malformed CSV and schema mismatch rejected.
+- Uses fixed offline full outer join with opaque exact-key tokens; the CLI scratch file contains only tokens and record indices and is removed. Returns left-only, right-only, changed columns and unchanged counts; row numbers are 1-based data record indices, not physical lines. Left-only/right-only means file differences, not proof of installation/removal without confirmed equivalent export scope.
+- 256 KiB per input (Web API enforces a 256 KiB combined JSON request limit), 2000 data rows, 128 columns, 10-second CLI timeout; up to 100 results per difference category with full counts and truncation flag. No user paths, arbitrary queries, network or original-file changes. Shared MCP/Web registry. Binary under `vendor/xan/0.61.0/xan.exe`, `.tools/xan/`, or `XAN_BIN`.
+
 ## 2026-12-27 弱電工具包整合（手動任務）
 
 已讀取 Vic 提供的 13 組（2026/12/14–26）Python 參考工具，重用相同架構的 9 組既有模組：iperf3、ffprobe、net-snmp、ESPHome、Nmap、go2rtc、Node-RED（含既有操控版）、XKNX、Mosquitto。新增 **4 個 TypeScript 模組、37 個唯讀命令**；共用 MCP / Web API 登錄及 Web 四個診斷面板，保留既有操作。沒有執行附件 Python、安裝系統驅動或複製現場資料。

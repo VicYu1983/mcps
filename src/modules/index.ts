@@ -26,6 +26,7 @@ import { createNodeRedModule, type NodeRedModuleOptions } from './node-red/index
 import { createRipgrepModule, type RipgrepModuleOptions } from './ripgrep/index.js'
 import { createSnmpModule, type SnmpModuleOptions } from './snmp/index.js'
 import { createYqModule, type YqModuleOptions } from './yq/index.js'
+import { createXanModule, type XanModuleOptions } from './xan/index.js'
 import { createDaselModule, type DaselModuleOptions } from './dasel/index.js'
 import { createXknxModule, type XknxModuleOptions } from './xknx/index.js'
 import { createTsharkModule, type TsharkModuleOptions } from './tshark/index.js'
@@ -58,6 +59,7 @@ export interface ModuleOverrides {
   ripgrep?: RipgrepModuleOptions
   astGrep?: AstGrepModuleOptions
   yq?: YqModuleOptions
+  xan?: XanModuleOptions
   dasel?: DaselModuleOptions
   tshark?: TsharkModuleOptions
   opcua?: OpcuaModuleOptions
@@ -87,6 +89,7 @@ export interface LoadedModules {
   ripgrep: ReturnType<typeof createRipgrepModule>
   astGrep: ReturnType<typeof createAstGrepModule>
   yq: ReturnType<typeof createYqModule>
+  xan: ReturnType<typeof createXanModule>
   dasel: ReturnType<typeof createDaselModule>
   tshark: ReturnType<typeof createTsharkModule>
   opcua: ReturnType<typeof createOpcuaModule>
@@ -119,6 +122,7 @@ export function loadModules(
   const ripgrep = createRipgrepModule(overrides.ripgrep)
   const astGrep = createAstGrepModule(overrides.astGrep)
   const yq = createYqModule(overrides.yq)
+  const xan = createXanModule(overrides.xan)
   const dasel = createDaselModule(overrides.dasel)
   const tshark = createTsharkModule(overrides.tshark)
   const opcua = createOpcuaModule(overrides.opcua)
@@ -144,6 +148,7 @@ export function loadModules(
   registry.register(...(ripgrep.commands as AnyCommand[]))
   registry.register(...(astGrep.commands as AnyCommand[]))
   registry.register(...(yq.commands as AnyCommand[]))
+  registry.register(...(xan.commands as AnyCommand[]))
   registry.register(...(dasel.commands as AnyCommand[]))
   registry.register(...(tshark.commands as AnyCommand[]))
   registry.register(...(opcua.commands as AnyCommand[]))
@@ -170,6 +175,7 @@ export function loadModules(
     ripgrep,
     astGrep,
     yq,
+    xan,
     dasel,
     tshark,
     opcua,
