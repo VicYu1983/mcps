@@ -1,4 +1,5 @@
 /** ffprobe 模組：註冊、URL 驗證與密碼遮罩、摘要解析、錯誤遮罩。 */
+import { readFileSync } from 'node:fs'
 import { assert, run, test } from './helpers.js'
 import { ToolboxError } from '../src/core/errors.js'
 import type { RunToolResult } from '../src/core/cli.js'
@@ -188,6 +189,12 @@ test('ffprobe_probe_stream_json：超過 30000 字元拒絕', async () => {
   } finally {
     context.close()
   }
+})
+
+test('ffprobe Web URL input starts empty and has no embedded RTSP credentials', () => {
+  const source = readFileSync(new URL('../web/assets/view-ffprobe.js', import.meta.url), 'utf8')
+  assert.ok(/id: 'ffprobe-url',\s*value: '',\s*placeholder: '例如 rtsp:\/\/camera\.example\.invalid\/stream'/.test(source), 'URL input must start empty with a non-operational example')
+  assert.ok(!/rtsps?:\/\/[^\s/@]+:[^\s/@]+@/i.test(source), 'Web asset must not contain embedded RTSP credentials')
 })
 
 run()

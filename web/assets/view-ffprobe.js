@@ -15,8 +15,8 @@ export function createFfprobeView({ setStatus }) {
   const urlInput = h('input', {
     class: 'input',
     id: 'ffprobe-url',
-    value: 'rtsp://admin:admin-12345@60.249.244.250:8554/1',
-    placeholder: '例如 rtsp://192.168.1.10:554/stream1',
+    value: '',
+    placeholder: '例如 rtsp://camera.example.invalid/stream',
     autocomplete: 'off',
     spellcheck: 'false',
   });
@@ -46,7 +46,7 @@ export function createFfprobeView({ setStatus }) {
       field(
         '串流 URL 或本機檔案',
         urlInput,
-        '只接受 rtsp／rtsps／http／https／file 或本機路徑；已預填台灣公開測試串流（高雄市環保局仁武廠），可自行替換。',
+        '只接受 rtsp／rtsps／http／https／file 或本機路徑；請自行輸入已獲授權的串流 URL 或本機檔案。',
       ),
       field('逾時 (秒)', timeoutInput, '1 – 60，預設 10'),
       field('RTSP 傳輸', transportSelect, '只用於 rtsp:// 與 rtsps://'),
